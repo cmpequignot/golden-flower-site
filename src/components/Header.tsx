@@ -26,6 +26,27 @@ function IconYouTube() {
   );
 }
 
+function IconSpotify() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M7.2 9.6c3.2-1 6.9-.7 9.6.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M7.8 12.6c2.7-.8 5.6-.5 7.9.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M8.4 15.4c2.1-.6 4.3-.4 6.1.6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+function IconAppleMusic() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
+      <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M10.5 15.5V8.2l5.5-1.2v7.2" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx="9" cy="15.6" r="1.6" fill="currentColor" />
+      <circle cx="14.5" cy="14.4" r="1.6" fill="currentColor" />
+    </svg>
+  );
+}
+
 export default function Header() {
   return (
     <header className="sticky top-0 z-50 border-b border-line/70 bg-paper/85 backdrop-blur">
@@ -76,6 +97,24 @@ export default function Header() {
               className="transition-colors hover:text-blue"
             >
               <IconYouTube />
+            </a>
+            <a
+              href={site.spotify}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Spotify"
+              className="transition-colors hover:text-blue"
+            >
+              <IconSpotify />
+            </a>
+            <a
+              href={site.appleMusic}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Apple Music"
+              className="transition-colors hover:text-blue"
+            >
+              <IconAppleMusic />
             </a>
           </div>
           <a

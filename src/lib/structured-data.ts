@@ -53,6 +53,7 @@ export function musicGroupJsonLd() {
     sameAs: [
       site.bandcamp,
       site.appleMusic,
+      site.spotify,
       site.socials.instagram,
       site.socials.facebook,
       site.socials.youtube,
