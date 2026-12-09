@@ -16,30 +16,53 @@ export default async function Home() {
 
   return (
     <>
-      {/* Hero — tiled Golden Flower collage */}
-      <section
-        className="relative flex h-[72vh] max-h-[820px] min-h-[440px] w-full items-center justify-center bg-[#161310]"
-        style={{
-          backgroundImage: "url('/hero-collage.webp')",
-          backgroundRepeat: "repeat",
-          backgroundSize: "clamp(300px, 40vw, 560px) auto",
-          backgroundPosition: "center",
-        }}
-      >
-        {/* Scrim keeps the headings legible over the busy collage. */}
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/60 to-black/40"
-        />
-        <div className="relative px-5 text-center sm:px-8">
-          <h1 className="font-serif text-5xl font-semibold text-paper drop-shadow-lg sm:text-7xl lg:text-8xl">
-            {site.name}
-          </h1>
-          <p className="mt-5 text-sm font-semibold uppercase tracking-[0.3em] text-paper/85 drop-shadow sm:mt-6 sm:text-base sm:tracking-[0.4em]">
-            {site.tagline}
-          </p>
+      {/* Hero — band against the yellow wall, lockup over the left player's knee.
+          Sizes and offsets use container-width units (cqw) so the lockup stays
+          pinned to the same spot in the photo at every screen width; clamp()
+          floors keep it readable on phones. */}
+      <section className="@container relative w-full bg-[#c9b25a]">
+        <div className="relative aspect-[2000/1331] w-full">
+          <Image
+            src="/hero-band.jpg"
+            alt="The five members of Golden Flower standing against a yellow wall"
+            fill
+            sizes="100vw"
+            preload
+            className="object-cover"
+          />
+          {/* Soft shade behind the lockup so it reads over the wall and jeans. */}
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-[radial-gradient(ellipse_at_12%_82%,rgba(0,0,0,0.55),rgba(0,0,0,0.2)_30%,transparent_55%)]"
+          />
+          <div className="absolute bottom-[max(14px,8cqw)] left-[max(16px,3.5cqw)] w-[max(140px,25cqw)]">
+            <h1>
+              <Image
+                src="/logo.png"
+                alt={site.name}
+                width={960}
+                height={354}
+                preload
+                sizes="(max-width: 600px) 140px, 25vw"
+                className="h-auto w-full brightness-0 invert drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
+              />
+            </h1>
+            <p className="mt-[max(6px,0.9cqw)] text-[max(8.5px,1.15cqw)] font-semibold uppercase tracking-[0.2em] whitespace-nowrap sm:tracking-[0.3em] text-paper drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
+              {site.tagline}
+            </p>
+          </div>
         </div>
       </section>
+
+      {/* Press quote banner */}
+      <figure className="bg-ink px-5 py-7 text-center text-paper sm:px-8 sm:py-9">
+        <blockquote className="mx-auto max-w-3xl font-serif text-xl italic leading-snug sm:text-3xl">
+          “A truly unique entity in the modern jazz landscape.”
+        </blockquote>
+        <figcaption className="mt-3 text-xs font-semibold uppercase tracking-[0.25em] text-gold sm:text-sm">
+          Dave King <span className="text-paper/50">·</span> The Bad Plus
+        </figcaption>
+      </figure>
 
       {/* Album feature */}
       <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
@@ -164,7 +187,6 @@ export default async function Home() {
           alt="The five members of Golden Flower, an Orlando progressive jazz band"
           fill
           sizes="100vw"
-          priority
           className="object-cover object-[center_30%]"
         />
       </div>
