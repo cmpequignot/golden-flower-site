@@ -1,75 +1,194 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 
 /*
-  A record sleeve with real thickness (front, back and four edge faces in a
-  preserve-3d box) that rotates toward the mouse. Pointer tracking is done on
-  the window so the sleeve reacts as the cursor approaches, and the tilt is
-  eased frame by frame for a bit of weight. Falls back to the CSS rest pose
-  (still 3D, just static) without JS, on touch, and for reduced motion.
+  The CD digipak as a 3D object, built from the print file: a base (back cover
+  outside, circle-eye panel inside, with the disc in its tray), a printed spine
+  and paper edges, and a front cover hinged at the spine that swings open like
+  a book to show the "GOLDEN FLOWER" panel on its inside.
+
+  - The box tilts toward the mouse (window-wide, eased frame by frame). Right
+    over the album the tilt gets much stronger, so you see its thickness.
+  - Hovering the closed album tints it blue and shows a LISTEN button (always
+    shown on touch screens, which can't hover), whenever it is closed face
+    up, including after it has been opened and closed again.
+  - Clicking the album opens it; clicking the open cover closes it.
+  - The disc spins while `playing`. The audio and its player belong to the
+    parent, which can call `faceUp()` (via ref) to turn the album face up
+    before it opens, so the disc shows.
+  - The round button to the right flips the whole thing over. Hovering it
+    starts the turn, as a hint of what it does. If the album is open, it
+    closes first, turns over, then opens again, rather than swinging the
+    whole open spread around.
+
+  The tilt is a pointer affordance, skipped on touch and for reduced motion;
+  everything else works everywhere (reduced motion just jumps).
 */
 
-/**
- * Rest pose — a slight 3/4 turn so the sleeve reads as an object, not a flat
- * image. Also hard-coded as the box's CSS transform so the pose is right before
- * (and without) JS; keep the two in sync.
- */
+/** Rest pose: a slight 3/4 turn. Also the box's CSS transform, for no-JS. */
 const REST_X = -3.5;
 const REST_Y = 6;
-/** Extra degrees the pointer can add on top of the rest pose. */
-const MAX_TILT = 12;
+/** Tilt (degrees) the pointer adds while it is near the album… */
+const NEAR_TILT = 9.6;
+/** …and on top of that while it is right over the album. */
+const HOVER_TILT = 11.2;
 /** Distance (in half-widths from center) where pointer influence reaches zero. */
 const FALLOFF = 2.4;
 /** Per-frame easing toward the target tilt. */
 const EASE = 0.12;
+/** How far hovering the flip button starts to turn the album (degrees). */
+const PEEK = 26;
+/**
+ * Opening and closing run in two steps, like a real hinge, so the cover never
+ * passes through the case: opening swings the cover over (SWING_MS), then
+ * drops it and folds the spine flat (SETTLE_MS); closing does the reverse.
+ */
+const SWING_MS = 800;
+const HINGE_EASE = "cubic-bezier(0.65,0,0.25,1)";
+const SETTLE_MS = 300;
+/** Flip while open: how long the cover takes to close, and the turn to settle (ms). */
+const CLOSE_MS = SWING_MS + SETTLE_MS;
+const TURN_MS = 1250;
+/** Room kept on each side of the album for the flip button (px). */
+const BUTTON_ROOM = 56;
+
+/** Panel proportions from the print file (5.5″ × 4.9″ digipak). */
+const PANEL_W = 2191;
+const PANEL_H = 1933;
+
+export type AlbumImages = {
+  front: string;
+  back: string;
+  spine: string;
+  /** Inside of the front cover: on the left when open. */
+  insideCover: string;
+  /** Inside of the back, under the disc: on the right when open. */
+  insideTray: string;
+  disc: string;
+};
 
 type Props = {
-  src: string;
+  images: AlbumImages;
   alt: string;
+  open: boolean;
+  onToggleOpen: () => void;
+  playing: boolean;
   className?: string;
+  ref?: Ref<AlbumArtHandle>;
+};
+
+export type AlbumArtHandle = {
+  /** If the album shows its back, turn it face up; when it is opening too,
+      it stays shut through the turn and opens after. */
+  faceUp: () => void;
 };
 
 const clamp = (n: number, min: number, max: number) =>
   Math.min(max, Math.max(min, n));
 
-export default function AlbumArt3D({ src, alt, className }: Props) {
+export default function AlbumArt3D({
+  images,
+  alt,
+  open,
+  onToggleOpen,
+  playing,
+  className,
+  ref,
+}: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const [flipped, setFlipped] = useState(false);
+  // Closed for the length of a flip, so the album turns over shut.
+  const [shutForFlip, setShutForFlip] = useState(false);
+  const isOpen = open && !shutForFlip;
+  // The LISTEN prompt: whenever the album sits closed, face up (not while it
+  // is shut only for the length of a flip).
+  const showListen = !open && !flipped;
+  const flipTimers = useRef<number[]>([]);
+
+  // Targets the animation loop eases toward; written from events and state.
+  const target = useRef({ x: 0, y: 0, gx: 50, gy: 50, k: 0, hover: 0, peek: 0, flip: 0 });
+  const wakeRef = useRef<() => void>(() => {});
+  const openRef = useRef(isOpen);
+  useEffect(() => {
+    openRef.current = isOpen;
+  }, [isOpen]);
+
+  // Open, the album is two panels wide: shrink it (never grow) so the spread
+  // and the flip button fit the space the album is centred in.
+  useEffect(() => {
+    const root = rootRef.current;
+    const parent = root?.parentElement;
+    if (!root || !parent) return;
+    const fit = () => {
+      const style = getComputedStyle(parent);
+      const room =
+        parent.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight) -
+        BUTTON_ROOM * 2;
+      const scale = Math.min(1, room / (2 * root.offsetWidth));
+      root.style.setProperty("--open-scale", Math.max(0.3, scale).toFixed(3));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(parent);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => () => flipTimers.current.forEach(clearTimeout), []);
 
   useEffect(() => {
     const root = rootRef.current;
     const box = boxRef.current;
     if (!root || !box) return;
 
-    // Tilt is a pointer affordance: skip it on touch and when motion is reduced.
     const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!fine.matches || reduced.matches) return;
-
-    const target = { x: 0, y: 0, gx: 50, gy: 50, k: 0 };
-    const current = { ...target };
+    const t = target.current;
+    const current = { ...t };
+    let flipVelocity = 0;
     let raf = 0;
 
     const draw = () => {
+      const turn = Math.abs(Math.sin((current.flip * Math.PI) / 180));
+      const boost = 1 + (HOVER_TILT / NEAR_TILT) * current.hover;
+      const tiltX = current.x * boost;
+      const tiltY = current.y * boost;
+      const peek = current.peek * (t.flip ? -1 : 1);
       box.style.transform =
-        `rotateX(${(REST_X + current.y).toFixed(3)}deg) ` +
-        `rotateY(${(REST_Y + current.x).toFixed(3)}deg) ` +
-        `scale(${(1 + current.k * 0.015).toFixed(4)})`;
+        `rotateX(${(REST_X + tiltY).toFixed(3)}deg) ` +
+        `rotateY(${(REST_Y + tiltX + current.flip + peek).toFixed(3)}deg) ` +
+        `scale(${(1 + current.k * 0.015 + turn * 0.08).toFixed(4)})`;
       root.style.setProperty("--gx", `${current.gx.toFixed(2)}%`);
       root.style.setProperty("--gy", `${current.gy.toFixed(2)}%`);
-      root.style.setProperty("--lift", current.k.toFixed(3));
-      root.style.setProperty("--shadow-x", `${(-current.x * 0.9).toFixed(2)}px`);
-      root.style.setProperty("--shadow-y", `${(current.y * 0.6).toFixed(2)}px`);
+      root.style.setProperty("--lift", Math.max(current.k, turn).toFixed(3));
+      root.style.setProperty("--shadow-x", `${(-tiltX * 0.9).toFixed(2)}px`);
+      root.style.setProperty("--shadow-y", `${(tiltY * 0.6).toFixed(2)}px`);
     };
 
     const tick = () => {
       let settled = true;
-      for (const key of ["x", "y", "gx", "gy", "k"] as const) {
-        const delta = target[key] - current[key];
+      for (const key of ["x", "y", "gx", "gy", "k", "hover", "peek"] as const) {
+        const delta = t[key] - current[key];
         if (Math.abs(delta) > 0.001) settled = false;
         current[key] += delta * EASE;
+      }
+      // The flip runs on a spring, so the album swings past and settles.
+      if (reduced.matches) {
+        current.flip = t.flip;
+        flipVelocity = 0;
+      } else {
+        flipVelocity = (flipVelocity + (t.flip - current.flip) * 0.0266) * 0.846;
+        current.flip += flipVelocity;
+        if (Math.abs(t.flip - current.flip) > 0.01 || Math.abs(flipVelocity) > 0.01) {
+          settled = false;
+        } else {
+          current.flip = t.flip;
+        }
       }
       draw();
       raf = settled ? 0 : requestAnimationFrame(tick);
@@ -78,32 +197,37 @@ export default function AlbumArt3D({ src, alt, className }: Props) {
     const wake = () => {
       if (!raf) raf = requestAnimationFrame(tick);
     };
+    wakeRef.current = wake;
 
     const onPointerMove = (event: PointerEvent) => {
+      if (!fine.matches || reduced.matches) return;
       const rect = root.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
 
-      const nx = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
-      const ny = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+      // Open, the album is two panels wide (shrunk by --open-scale) and centred
+      // on this element; closed, it is exactly this element.
+      const scale =
+        parseFloat(getComputedStyle(root).getPropertyValue("--open-scale")) || 1;
+      const halfW = openRef.current ? rect.width * scale : rect.width / 2;
+      const halfH = openRef.current ? (rect.height / 2) * scale : rect.height / 2;
+      const nx = (event.clientX - (rect.left + rect.width / 2)) / halfW;
+      const ny = (event.clientY - (rect.top + rect.height / 2)) / halfH;
 
-      // Full influence over the sleeve itself, fading out as the cursor leaves.
+      // Full influence over the album itself, fading out as the cursor leaves.
       const distance = Math.max(Math.abs(nx), Math.abs(ny));
       const k = clamp((FALLOFF - distance) / (FALLOFF - 1), 0, 1);
 
-      target.k = k;
-      target.x = clamp(nx, -1, 1) * MAX_TILT * k;
-      target.y = -clamp(ny, -1, 1) * MAX_TILT * k;
-      target.gx = clamp(50 + nx * 50, -20, 120);
-      target.gy = clamp(50 + ny * 50, -20, 120);
+      t.k = k;
+      t.hover = distance <= 1 ? 1 : 0;
+      t.x = clamp(nx, -1, 1) * NEAR_TILT * k;
+      t.y = -clamp(ny, -1, 1) * NEAR_TILT * k;
+      t.gx = clamp(50 + nx * 50, -20, 120);
+      t.gy = clamp(50 + ny * 50, -20, 120);
       wake();
     };
 
     const onLeave = () => {
-      target.x = 0;
-      target.y = 0;
-      target.k = 0;
-      target.gx = 50;
-      target.gy = 50;
+      Object.assign(t, { x: 0, y: 0, k: 0, hover: 0, gx: 50, gy: 50 });
       wake();
     };
 
@@ -115,103 +239,347 @@ export default function AlbumArt3D({ src, alt, className }: Props) {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("blur", onLeave);
       document.removeEventListener("pointerleave", onLeave);
+      wakeRef.current = () => {};
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
 
+  // `opening`: the parent is opening the album in the same moment, so treat
+  // it as open (closed now, it turns first and opens once face up).
+  const flip = (opening = false) => {
+    if (flipTimers.current.length) return; // mid-flip
+    const next = !flipped;
+    const turn = () => {
+      setFlipped(next);
+      target.current.flip = next ? 180 : 0;
+      target.current.peek = 0;
+      wakeRef.current();
+    };
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if ((!open && !opening) || reduced) {
+      turn();
+      return;
+    }
+    // Open: close, turn over, then open again.
+    target.current.peek = 0;
+    wakeRef.current();
+    setShutForFlip(true);
+    const done = () => {
+      setShutForFlip(false);
+      flipTimers.current = [];
+    };
+    const closing = open ? CLOSE_MS : 0;
+    flipTimers.current = [
+      window.setTimeout(turn, closing),
+      window.setTimeout(done, closing + TURN_MS),
+    ];
+  };
+
+  useImperativeHandle(ref, () => ({
+    faceUp: () => {
+      if (flipped) flip(true);
+    },
+  }));
+
+  const setPeek = (on: boolean) => {
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    target.current.peek = on ? PEEK : 0;
+    wakeRef.current();
+  };
+
   // Cardboard is opaque: without hidden backfaces you see the inside of the
-  // sleeve (mirrored) through the cover once an edge turns away.
+  // album (mirrored) through the cover once an edge turns away.
   const opaque = "[backface-visibility:hidden]";
+  const face = `absolute block ${opaque}`;
+  const glide = "duration-[1100ms] ease-[cubic-bezier(0.65,0,0.25,1)] motion-reduce:transition-none";
+
+  // Open, the album is two panels wide: the cover lies to the left of the
+  // spine (to the right once flipped). Centre the spine and shrink by
+  // --open-scale (smaller on narrow screens) so the spread fits.
+  const shift = isOpen
+    ? `scale(var(--open-scale)) translateX(calc(${flipped ? -50 : 50}% ${flipped ? "-" : "+"} var(--depth) / 2))`
+    : "none";
+  // The two steps' timing: the swing goes first when opening, last when closing.
+  const swingTiming = {
+    transitionDuration: `${SWING_MS}ms`,
+    transitionDelay: isOpen ? "0ms" : `${SETTLE_MS}ms`,
+  };
+  const settleTiming = {
+    transitionDuration: `${SETTLE_MS}ms`,
+    transitionDelay: isOpen ? `${SWING_MS}ms` : "0ms",
+  };
+  // Spine: the left edge when closed; folded flat beside the cover when open.
+  const spineTransform = isOpen
+    ? "translateX(calc(var(--depth) * -1)) translateZ(calc(var(--depth) / -2)) rotateY(-180deg)"
+    : "translateX(calc(var(--depth) / -2)) translateZ(0px) rotateY(-90deg)";
 
   return (
     <div
       ref={rootRef}
-      className={`[--depth:14px] [--gx:50%] [--gy:50%] [--lift:0] [--shadow-x:0px] [--shadow-y:0px] [perspective:1200px] sm:[--depth:22px] ${className ?? ""}`}
+      className={`relative [container-type:inline-size] [--depth:4.7cqw] [--gx:50%] [--gy:50%] [--lift:0] [--shadow-x:0px] [--shadow-y:0px] [--open-scale:0.5] ${className ?? ""}`}
     >
       <div
-        ref={boxRef}
-        className="relative aspect-square w-full [transform-style:preserve-3d] [transform:rotateX(-3.5deg)_rotateY(6deg)] [will-change:transform]"
+        className={`group/album relative transition-transform [perspective:1600px] ${glide}`}
+        style={{ transform: shift }}
       >
-        {/* Contact shadow, cast behind the sleeve and nudged opposite the tilt */}
-        <div
+        {/* Contact shadow under the album, nudged opposite the tilt */}
+        <span
           aria-hidden
-          className="absolute inset-x-[4%] bottom-[-7%] h-[14%] rounded-[50%] bg-ink/35 blur-2xl"
+          className={`absolute bottom-[-7%] block h-[14%] rounded-[50%] bg-ink/35 blur-2xl transition-[left,right] ${glide}`}
           style={{
-            transform:
-              "translate3d(var(--shadow-x), var(--shadow-y), calc(var(--depth) * -4))",
+            left: isOpen && !flipped ? "-96%" : "4%",
+            right: isOpen && flipped ? "-96%" : "4%",
+            transform: "translate(var(--shadow-x), var(--shadow-y))",
             opacity: "calc(0.55 + var(--lift) * 0.35)",
           }}
         />
 
-        {/* Back of the sleeve */}
-        <div
-          aria-hidden
-          className={`absolute inset-0 rounded-[3px] bg-gradient-to-br from-paper-alt to-line ${opaque}`}
-          style={{ transform: "translateZ(calc(var(--depth) / -2))" }}
-        />
-
-        {/* Spine (left edge) — the folded side, so it catches the least light */}
-        <div
-          aria-hidden
-          className={`absolute inset-y-0 left-0 w-[var(--depth)] bg-gradient-to-b from-[#e3dbcc] via-[#cdc3b0] to-[#b3a894] ${opaque}`}
-          style={{ transform: "translateX(calc(var(--depth) / -2)) rotateY(-90deg)" }}
-        />
-
-        {/* Opening (right edge) — darker still, the gap the record slides into */}
-        <div
-          aria-hidden
-          className={`absolute inset-y-0 right-0 w-[var(--depth)] bg-gradient-to-l from-[#9a8f7c] via-[#c6bca9] to-[#e0d8c9] ${opaque}`}
-          style={{ transform: "translateX(calc(var(--depth) / 2)) rotateY(90deg)" }}
-        />
-
-        {/* Top and bottom edges */}
-        <div
-          aria-hidden
-          className={`absolute inset-x-0 top-0 h-[var(--depth)] bg-gradient-to-r from-[#ded5c4] via-[#eae3d6] to-[#c4baa6] ${opaque}`}
-          style={{ transform: "translateY(calc(var(--depth) / -2)) rotateX(90deg)" }}
-        />
-        <div
-          aria-hidden
-          className={`absolute inset-x-0 bottom-0 h-[var(--depth)] bg-gradient-to-r from-[#b8ad99] via-[#cec4b1] to-[#a1967f] ${opaque}`}
-          style={{ transform: "translateY(calc(var(--depth) / 2)) rotateX(-90deg)" }}
-        />
-
-        {/* Front cover */}
-        <div
-          className={`absolute inset-0 overflow-hidden rounded-[3px] border border-line shadow-lg ${opaque}`}
-          style={{ transform: "translateZ(calc(var(--depth) / 2))" }}
+        <span
+          ref={boxRef}
+          className="relative block w-full [transform-style:preserve-3d] [transform:rotateX(-3.5deg)_rotateY(6deg)] [will-change:transform]"
+          style={{ aspectRatio: `${PANEL_W} / ${PANEL_H}` }}
         >
-          <Image
-            src={src}
-            alt={alt}
-            width={1400}
-            height={1400}
-            sizes="(max-width: 768px) 90vw, 448px"
-            className="h-full w-full object-cover"
+          {/* ── Base: back cover outside, inside panel + disc on top ── */}
+          <span
+            className={`${face} inset-0 overflow-hidden rounded-[2px] bg-white`}
+            style={{ transform: "rotateY(180deg) translateZ(calc(var(--depth) / 2))" }}
+          >
+            <Image
+              src={images.back}
+              alt={`${alt}, back cover with tracklist and credits`}
+              width={1400}
+              height={1235}
+              sizes="(max-width: 768px) 60vw, 352px"
+              className="h-full w-full object-cover"
+            />
+            <Lighting />
+          </span>
+
+          {/* Spine. Closed, it is the album's left edge; open, it folds flat
+              between the back and the cover (as on the print sheet), so the
+              open album seen from behind reads back | spine | front. */}
+          {/* Two flat faces rather than a nested 3D group: Chrome mis-sorts a
+              nested group here and lets the tray panel show over the cover. */}
+          <span
+            aria-hidden
+            className={`${face} inset-y-0 left-0 w-[var(--depth)] overflow-hidden transition-transform ${glide}`}
+            style={{ transform: spineTransform, ...settleTiming }}
+          >
+            <Image
+              src={images.spine}
+              alt=""
+              width={66}
+              height={1235}
+              sizes="40px"
+              className="h-full w-full object-fill brightness-90"
+            />
+          </span>
+          {/* Its inside, seen between the panels when open. Hidden when closed
+              and kept a hair off the outside face: two faces in one plane make
+              Chrome draw the tray panel over the cover's edge. */}
+          <span
+            aria-hidden
+            className={`${face} inset-y-0 left-0 w-[var(--depth)] bg-[#1b1b1b] motion-reduce:transition-none ${isOpen ? "visible" : "invisible"}`}
+            style={{
+              transform: `${spineTransform} rotateY(180deg) translateZ(0.5px)`,
+              // Appears only once the spine starts folding (after the swing),
+              // and goes the moment closing starts.
+              transition:
+                `transform ${SETTLE_MS}ms ${HINGE_EASE} ${settleTiming.transitionDelay}, ` +
+                `visibility 0s linear ${settleTiming.transitionDelay}`,
+            }}
+          />
+          {/* The tray's side wall, just inside the spine: shows once it folds
+              away. Dark, like the inside panels, so no light strip flashes. */}
+          <span
+            aria-hidden
+            className={`${face} inset-y-0 left-0 w-[var(--depth)] bg-gradient-to-r from-[#111] via-[#1b1b1b] to-[#262626]`}
+            style={{ transform: "translateX(calc(var(--depth) / -2 + 0.5px)) rotateY(-90deg)" }}
+          />
+          <span
+            aria-hidden
+            className={`${face} inset-y-0 right-0 w-[var(--depth)] bg-gradient-to-l from-[#c9c7c1] via-[#e6e4df] to-[#f3f2ee]`}
+            style={{ transform: "translateX(calc(var(--depth) / 2)) rotateY(90deg)" }}
+          />
+          <span
+            aria-hidden
+            className={`${face} inset-x-0 top-0 h-[var(--depth)] bg-gradient-to-r from-[#e9e7e2] via-[#f7f6f2] to-[#d8d6d0]`}
+            style={{ transform: "translateY(calc(var(--depth) / -2)) rotateX(90deg)" }}
+          />
+          <span
+            aria-hidden
+            className={`${face} inset-x-0 bottom-0 h-[var(--depth)] bg-gradient-to-r from-[#cfcdc7] via-[#dfddd8] to-[#bdbab3]`}
+            style={{ transform: "translateY(calc(var(--depth) / 2)) rotateX(-90deg)" }}
           />
 
-          {/* Lighting: the sleeve shades away from the cursor… */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
+          {/* Inside right panel (circle eye), under the tray */}
+          <span
+            className={`${face} inset-0 overflow-hidden bg-ink`}
+            style={{ transform: "translateZ(calc(var(--depth) / 2 - 3px))" }}
+          >
+            <Image
+              src={images.insideTray}
+              alt=""
+              width={1400}
+              height={1235}
+              sizes="(max-width: 768px) 60vw, 352px"
+              className="h-full w-full object-cover"
+            />
+            <Lighting />
+          </span>
+
+          {/* The disc in its tray: spins while the track plays */}
+          <span
+            className="absolute left-1/2 top-1/2 block aspect-square w-[85%] [transform-style:preserve-3d]"
+            style={{ transform: "translate(-50%, -50%) translateZ(calc(var(--depth) / 2 - 2px))" }}
+          >
+            <span
+              className={`absolute inset-0 block rounded-full shadow-[0_2px_10px_rgba(0,0,0,0.45)] ${opaque} animate-[spin_1.8s_linear_infinite] motion-reduce:animate-none`}
+              style={{ animationPlayState: playing ? "running" : "paused" }}
+            >
+              <Image
+                src={images.disc}
+                alt=""
+                width={1100}
+                height={1100}
+                sizes="(max-width: 768px) 50vw, 300px"
+                className="h-full w-full rounded-full"
+              />
+            </span>
+          </span>
+
+          {/* ── Front cover (click-through: the open/close button handles clicks):
+              hinged at the spine, swings open to the left and
+              lies flat beside the folded spine, a tray's depth below the disc ── */}
+          <span
+            className={`pointer-events-none absolute inset-0 block transition-transform [transform-style:preserve-3d] ${glide}`}
             style={{
-              background:
-                "radial-gradient(130% 130% at var(--gx) var(--gy), rgba(255,255,255,0.3) 0%, rgba(23,48,60,0) 45%, rgba(23,48,60,0.15) 100%)",
+              // Where the hinge sits: on top of the spine, or down beside it.
+              transform: isOpen
+                ? "translateX(calc(var(--depth) * -1)) translateZ(calc(var(--depth) / -2))"
+                : "translateX(0px) translateZ(calc(var(--depth) / 2))",
+              ...settleTiming,
             }}
-          />
-          {/* …and a laminate sheen slides across it */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-[-30%] mix-blend-soft-light"
-            style={{
-              background:
-                "linear-gradient(105deg, transparent 38%, rgba(255,255,255,0.9) 50%, transparent 62%)",
-              transform: "translateX(calc((var(--gx) - 50%) * 0.9))",
-              opacity: "calc(0.25 + var(--lift) * 0.6)",
-            }}
-          />
-        </div>
+          >
+            <span
+              className={`absolute inset-0 block origin-left transition-transform [transform-style:preserve-3d] ${glide}`}
+              style={{ transform: `rotateY(${isOpen ? -180 : 0}deg)`, ...swingTiming }}
+            >
+              <span className={`${face} inset-0 overflow-hidden rounded-[2px] bg-white shadow-lg`}>
+                <Image
+                  src={images.front}
+                  alt={`${alt}, front cover`}
+                  width={1400}
+                  height={1235}
+                  sizes="(max-width: 768px) 60vw, 352px"
+                  className="h-full w-full object-cover"
+                />
+                <Lighting />
+                {/* LISTEN: blue tint and outline button on hover (the click
+                    itself lands on the open/close button above the album) */}
+                <span
+                  aria-hidden
+                  className={`absolute inset-0 flex items-center justify-center bg-gradient-to-t from-blue/60 via-blue/30 to-blue-deep/10 transition-opacity duration-300 motion-reduce:transition-none ${
+                    showListen
+                      ? "opacity-0 group-hover/album:opacity-100 group-has-[:focus-visible]/album:opacity-100 [@media(hover:none)]:opacity-100"
+                      : "opacity-0"
+                  }`}
+                >
+                  <span className="rounded-full border-2 border-white px-7 py-3 text-sm font-semibold uppercase tracking-[0.2em] text-white shadow-[0_2px_12px_rgba(23,48,60,0.25)] [text-shadow:0_1px_6px_rgba(23,48,60,0.35)]">
+                    Listen
+                  </span>
+                </span>
+              </span>
+              <span
+                className={`${face} inset-0 overflow-hidden rounded-[2px] bg-ink`}
+                style={{ transform: "rotateY(180deg)" }}
+              >
+                <Image
+                  src={images.insideCover}
+                  alt=""
+                  width={1400}
+                  height={1235}
+                  sizes="(max-width: 768px) 60vw, 352px"
+                  className="h-full w-full object-cover"
+                />
+                <Lighting />
+              </span>
+            </span>
+          </span>
+        </span>
+
+        {/* Open/close: over the closed album, or over the open cover only, so
+            the disc and its play button stay clickable. */}
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          aria-expanded={isOpen}
+          aria-label={isOpen ? "Close the album" : "Listen: open the album"}
+          title={isOpen ? "Close" : "Open"}
+          className="absolute inset-y-0 block w-full cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-blue"
+          style={{ left: isOpen ? (flipped ? "100%" : "-100%") : "0%" }}
+        />
       </div>
+
+      {/* Flip button, to the right of the album (open or closed) */}
+      <button
+        type="button"
+        onClick={() => flip()}
+        onPointerEnter={() => setPeek(true)}
+        onPointerLeave={() => setPeek(false)}
+        aria-label={flipped ? "Turn the album face up" : "Turn the album over"}
+        title={flipped ? "Turn face up" : "Turn over"}
+        className={`absolute left-full top-1/2 ml-3 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-blue bg-paper text-blue shadow-sm transition-[background-color,color,transform] hover:bg-blue hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:ml-4 ${glide}`}
+        style={{
+          // Open, the spread overhangs this element by (scale − ½) widths.
+          transform: isOpen
+            ? "translate(calc((var(--open-scale) - 0.5) * 100cqw), -50%)"
+            : "translate(0px, -50%)",
+        }}
+      >
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={`h-5 w-5 transition-transform duration-500 motion-reduce:transition-none ${flipped ? "-scale-x-100" : ""}`}
+        >
+          {/* An arrow swinging around a vertical axis: "turn it over" */}
+          <ellipse cx="12" cy="12" rx="9" ry="3.5" opacity="0.35" />
+          <path d="M12 3v18" opacity="0.35" />
+          <path d="M5.2 9.4A9 3.5 0 0 1 21 12a9 3.5 0 0 1-6 3.3" />
+          <path d="m17.5 13.6-2.5 1.7 2.6 1.6" />
+        </svg>
+      </button>
     </div>
+  );
+}
+
+/** Light that follows the cursor, plus a laminate sheen sliding across. */
+function Lighting() {
+  return (
+    <>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 block"
+        style={{
+          background:
+            "radial-gradient(130% 130% at var(--gx) var(--gy), rgba(255,255,255,0.3) 0%, rgba(23,48,60,0) 45%, rgba(23,48,60,0.15) 100%)",
+        }}
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-[-30%] block mix-blend-soft-light"
+        style={{
+          background:
+            "linear-gradient(105deg, transparent 38%, rgba(255,255,255,0.9) 50%, transparent 62%)",
+          transform: "translateX(calc((var(--gx) - 50%) * 0.9))",
+          opacity: "calc(0.25 + var(--lift) * 0.6)",
+        }}
+      />
+    </>
   );
 }

@@ -84,5 +84,13 @@ export const album = {
   title: "Are You Even Awake?",
   year: 2025,
   label: "Romantic Poker Records",
-  buyUrl: "https://goldenflower.bandcamp.com/",
+  buyUrl: "https://goldenflower.bandcamp.com/album/are-you-even-awake",
+  /**
+   * The track the home page player plays (the CD spins along). `src` is the
+   * MP3 in /public; with none set, there is no player.
+   */
+  featuredTrack: {
+    title: "Who Are the People?",
+    src: "/album/who-are-the-people.mp3" as string | null,
+  },
 } as const;

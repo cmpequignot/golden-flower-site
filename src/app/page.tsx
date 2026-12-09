@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import AlbumArt3D from "@/components/AlbumArt3D";
+import AlbumFeature from "@/components/AlbumFeature";
 import NewsletterForm from "@/components/NewsletterForm";
-import { album, members, site } from "@/lib/site";
+import { members, site } from "@/lib/site";
 import { formatShowDate, formatShowTime, getShows } from "@/lib/shows";
 
 // Title, description and share card come from the root layout.
@@ -65,47 +65,7 @@ export default async function Home() {
       </figure>
 
       {/* Album feature */}
-      <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
-        <div className="grid items-center gap-10 md:grid-cols-2">
-          <div className="order-2 md:order-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-rose">
-              Debut Studio Album
-            </p>
-            <h2 className="mt-3 font-serif text-4xl font-semibold text-blue sm:text-5xl">
-              {album.title}
-            </h2>
-            <p className="mt-5 max-w-md text-lg leading-relaxed text-ink-soft">
-              Our first studio album is here. Order your physical or digital copy
-              today.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a
-                href={album.buyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-full bg-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-paper transition-colors hover:bg-blue-deep"
-              >
-                Buy Now
-              </a>
-              <a
-                href={site.appleMusic}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-full border border-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-blue transition-colors hover:bg-blue hover:text-paper"
-              >
-                Listen
-              </a>
-            </div>
-          </div>
-          <div className="order-1 flex justify-center md:order-2">
-            <AlbumArt3D
-              src="/album-cover.png"
-              alt={`${album.title} album cover`}
-              className="w-full max-w-md"
-            />
-          </div>
-        </div>
-      </section>
+      <AlbumFeature />
 
       {/* Album press quote */}
       <figure className="bg-gold px-5 py-14 text-center text-white sm:px-8 sm:py-20">
