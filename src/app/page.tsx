@@ -108,20 +108,20 @@ export default async function Home() {
       </section>
 
       {/* Album press quote */}
-      <figure className="border-t border-line/70 px-5 py-14 text-center sm:px-8 sm:py-20">
-        <blockquote className="mx-auto max-w-3xl font-serif text-xl italic leading-snug text-blue sm:text-2xl">
+      <figure className="bg-rose px-5 py-14 text-center text-white sm:px-8 sm:py-20">
+        <blockquote className="mx-auto max-w-3xl font-serif text-xl italic leading-snug sm:text-2xl">
           “With this album, Golden Flower claim their niche with a sense of
           vivacity and adventure. Sonic novelty and free spirit converge to
           push boundaries without academic baggage…if you want jazz for the
           soul, go with Golden Flower.”
         </blockquote>
-        <figcaption className="mt-4 text-xs font-semibold uppercase tracking-[0.25em] text-rose sm:text-sm">
-          Bao Le-Huu <span className="text-ink-soft/60">·</span>{" "}
+        <figcaption className="mt-4 text-xs font-semibold uppercase tracking-[0.25em] sm:text-sm">
+          Bao Le-Huu <span className="text-white/60">·</span>{" "}
           <a
             href="https://www.orlandoweekly.com/music/this-little-underground/young-orlando-jazz-supergroup-golden-flower-release-debut-album-at-last/"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline decoration-rose/40 underline-offset-4 transition-colors hover:text-blue hover:decoration-blue"
+            className="underline decoration-white/50 underline-offset-4 transition-colors hover:decoration-white"
           >
             Orlando Weekly
           </a>
