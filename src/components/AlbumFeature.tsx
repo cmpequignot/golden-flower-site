@@ -1,18 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AlbumArt3D from "@/components/AlbumArt3D";
 import { album } from "@/lib/site";
 
 /*
   The album feature on the home page: the 3D digipak, centred, which opens to
-  a disc with a play button. Pressing play spins the disc and brings up
-  Bandcamp's player for the featured track, with a "Now Playing" line above
-  it; pressing pause (or closing the album) stops the spin and removes the
-  player, which also stops its audio.
-
-  Bandcamp's player lives in a cross-origin iframe with no API, so this page
-  can't see whether it is actually playing: the CD's play/pause is the switch.
+  a disc with a play button. The disc plays the featured track (an MP3 served
+  by the site) and spins exactly while it plays; a "Now Playing" line shows
+  above the Bandcamp link meanwhile.
 */
 
 const images = {
@@ -24,28 +20,50 @@ const images = {
   disc: "/album/disc.webp",
 };
 
-/** Brand colors without the leading # (Bandcamp's URL format). */
-const PLAYER_BG = "faf7f1"; // --gf-paper
-const PLAYER_LINK = "2e6d9e"; // --gf-blue
-
-/** Bandcamp's player for the album, opened on one track. */
-function playerUrl(albumId: number, trackId: number) {
-  return (
-    "https://bandcamp.com/EmbeddedPlayer/" +
-    `album=${albumId}/size=large/bgcol=${PLAYER_BG}/linkcol=${PLAYER_LINK}/` +
-    `tracklist=false/artwork=none/track=${trackId}/transparent=true/`
-  );
-}
-
 export default function AlbumFeature() {
+  const audioRef = useRef<HTMLAudioElement>(null);
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const track = album.featuredTrack;
-  const src = playerUrl(track.bandcampAlbumId, track.bandcampTrackId);
+
+  // The <audio> element is the source of truth, so the disc and "Now Playing"
+  // also follow the end of the song and the phone's/OS media controls.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const onPlay = () => setPlaying(true);
+    const onStop = () => setPlaying(false);
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onStop);
+    audio.addEventListener("ended", onStop);
+    return () => {
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onStop);
+      audio.removeEventListener("ended", onStop);
+    };
+  }, []);
+
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (!audio.paused) {
+      audio.pause();
+      return;
+    }
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title,
+        artist: "Golden Flower",
+        album: album.title,
+        artwork: [{ src: "/album-cover.png", sizes: "1400x1400", type: "image/png" }],
+      });
+    }
+    audio.play().catch(() => setPlaying(false));
+  };
 
   const toggleOpen = () => {
     // The disc goes back in the case: the music stops with it.
-    if (open) setPlaying(false);
+    if (open) audioRef.current?.pause();
     setOpen(!open);
   };
 
@@ -61,37 +79,35 @@ export default function AlbumFeature() {
         open={open}
         onToggleOpen={toggleOpen}
         playing={playing}
-        onTogglePlay={() => setPlaying((p) => !p)}
+        onTogglePlay={track.src ? togglePlay : undefined}
         trackTitle={track.title}
         className="mt-10 w-[calc(100%-7rem)] max-w-[28.5rem] sm:mt-12"
       />
 
-      <div aria-live="polite" className="mt-14 w-full max-w-xl sm:mt-16">
-        {playing && (
-          <div className="animate-[fade-up_400ms_ease-out] motion-reduce:animate-none">
-            <p className="text-sm uppercase tracking-[0.2em] text-ink-soft">
-              Now Playing:{" "}
-              <span className="font-semibold text-blue">{track.title}</span>
-            </p>
-            <iframe
-              title={`Bandcamp player: ${track.title}`}
-              src={src}
-              allow="autoplay; encrypted-media"
-              seamless
-              className="mx-auto mt-4 block h-[120px] w-full max-w-[400px] rounded-md border border-line"
-            />
-          </div>
+      {/* Space is kept for this line so the button doesn't jump when it appears */}
+      <p
+        aria-live="polite"
+        className={`mt-14 text-sm uppercase tracking-[0.2em] text-ink-soft transition-opacity duration-300 sm:mt-16 ${playing ? "opacity-100" : "invisible opacity-0"}`}
+      >
+        {playing ? (
+          <>
+            Now Playing:{" "}
+            <span className="font-semibold text-blue">{track.title}</span>
+          </>
+        ) : (
+          <span aria-hidden>&nbsp;</span>
         )}
-      </div>
-
+      </p>
       <a
         href={album.buyUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className={`rounded-full bg-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-paper transition-colors hover:bg-blue-deep ${playing ? "mt-6" : ""}`}
+        className="mt-4 rounded-full bg-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-paper transition-colors hover:bg-blue-deep"
       >
         Buy on Bandcamp
       </a>
+
+      {track.src && <audio ref={audioRef} src={track.src} preload="none" />}
     </section>
   );
 }

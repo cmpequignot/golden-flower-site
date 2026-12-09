@@ -85,14 +85,11 @@ export const album = {
   label: "Romantic Poker Records",
   buyUrl: "https://goldenflower.bandcamp.com/album/are-you-even-awake",
   /**
-   * The track the CD on the home page plays, in Bandcamp's embedded player.
-   * The album ID is from Bandcamp's Share/Embed code (`album=…`). Without a
-   * track ID the player opens on the album's featured track ("Are You Even
-   * Awake?"), so the track is named too; its ID is in the player's own data.
+   * The track the CD on the home page plays. `src` is the MP3 in /public;
+   * until it is set, the CD has no play button.
    */
   featuredTrack: {
     title: "Who Are the People?",
-    bandcampAlbumId: 2177569747,
-    bandcampTrackId: 3574576190,
+    src: null as string | null, // e.g. "/album/who-are-the-people.mp3"
   },
 } as const;

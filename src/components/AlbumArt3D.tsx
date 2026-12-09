@@ -13,7 +13,8 @@ import { useEffect, useRef, useState } from "react";
     over the album the tilt gets much stronger, so you see its thickness.
   - Clicking the album opens it; clicking the open cover closes it.
   - With it open, the round button on the disc plays/pauses, and the disc spins
-    while playing. What "playing" means is up to the parent.
+    while playing. The audio itself belongs to the parent; with no
+    onTogglePlay, the disc has no button.
   - The round button to the right flips the whole thing over. Hovering it
     starts the turn, as a hint of what it does. If the album is open, it
     closes first, turns over, then opens again, rather than swinging the
@@ -38,7 +39,7 @@ const EASE = 0.12;
 const PEEK = 26;
 /** Flip while open: how long the cover takes to close, and the turn to settle (ms). */
 const CLOSE_MS = 850;
-const TURN_MS = 950;
+const TURN_MS = 1250;
 /** Room kept on each side of the album for the flip button (px). */
 const BUTTON_ROOM = 56;
 
@@ -63,7 +64,7 @@ type Props = {
   open: boolean;
   onToggleOpen: () => void;
   playing: boolean;
-  onTogglePlay: () => void;
+  onTogglePlay?: () => void;
   trackTitle: string;
   className?: string;
 };
@@ -163,7 +164,7 @@ export default function AlbumArt3D({
         current.flip = t.flip;
         flipVelocity = 0;
       } else {
-        flipVelocity = (flipVelocity + (t.flip - current.flip) * 0.045) * 0.8;
+        flipVelocity = (flipVelocity + (t.flip - current.flip) * 0.0266) * 0.846;
         current.flip += flipVelocity;
         if (Math.abs(t.flip - current.flip) > 0.01 || Math.abs(flipVelocity) > 0.01) {
           settled = false;
@@ -269,7 +270,7 @@ export default function AlbumArt3D({
   // spine (to the right once flipped). Centre the spine and shrink by
   // --open-scale (smaller on narrow screens) so the spread fits.
   const shift = isOpen
-    ? `scale(var(--open-scale)) translateX(${flipped ? -50 : 50}%)`
+    ? `scale(var(--open-scale)) translateX(calc(${flipped ? -50 : 50}% ${flipped ? "-" : "+"} var(--depth) / 2))`
     : "none";
   const discPlayable = isOpen && !flipped;
 
@@ -315,20 +316,40 @@ export default function AlbumArt3D({
             <Lighting />
           </span>
 
+          {/* Spine. Closed, it is the album's left edge; open, it folds flat
+              between the back and the cover (as on the print sheet), so the
+              open album seen from behind reads back | spine | front. */}
           <span
             aria-hidden
-            className={`${face} inset-y-0 left-0 w-[var(--depth)] overflow-hidden`}
-            style={{ transform: "translateX(calc(var(--depth) / -2)) rotateY(-90deg)" }}
+            className={`absolute inset-y-0 left-0 block w-[var(--depth)] transition-transform [transform-style:preserve-3d] ${glide}`}
+            style={{
+              transform: isOpen
+                ? "translateX(calc(var(--depth) * -1)) translateZ(calc(var(--depth) / -2)) rotateY(-180deg)"
+                : "translateX(calc(var(--depth) / -2)) translateZ(0px) rotateY(-90deg)",
+            }}
           >
-            <Image
-              src={images.spine}
-              alt=""
-              width={66}
-              height={1235}
-              sizes="40px"
-              className="h-full w-full object-fill brightness-90"
+            <span className={`${face} inset-0 overflow-hidden`}>
+              <Image
+                src={images.spine}
+                alt=""
+                width={66}
+                height={1235}
+                sizes="40px"
+                className="h-full w-full object-fill brightness-90"
+              />
+            </span>
+            {/* Its inside, seen between the panels when open */}
+            <span
+              className={`${face} inset-0 bg-[#1b1b1b]`}
+              style={{ transform: "rotateY(180deg)" }}
             />
           </span>
+          {/* The tray's side wall, just inside the spine: shows once it folds away */}
+          <span
+            aria-hidden
+            className={`${face} inset-y-0 left-0 w-[var(--depth)] bg-gradient-to-r from-[#d6d4ce] via-[#e6e4df] to-[#f1f0ec]`}
+            style={{ transform: "translateX(calc(var(--depth) / -2 + 0.5px)) rotateY(-90deg)" }}
+          />
           <span
             aria-hidden
             className={`${face} inset-y-0 right-0 w-[var(--depth)] bg-gradient-to-l from-[#c9c7c1] via-[#e6e4df] to-[#f3f2ee]`}
@@ -379,6 +400,7 @@ export default function AlbumArt3D({
                 className="h-full w-full rounded-full"
               />
             </span>
+            {onTogglePlay && (
             <button
               type="button"
               onClick={onTogglePlay}
@@ -401,13 +423,17 @@ export default function AlbumArt3D({
                 )}
               </svg>
             </button>
+            )}
           </span>
 
-          {/* ── Front cover: hinged at the spine, swings open to the left ── */}
+          {/* ── Front cover: hinged at the spine, swings open to the left and
+              lies flat beside the folded spine, a tray's depth below the disc ── */}
           <span
             className={`absolute inset-0 block origin-left transition-transform [transform-style:preserve-3d] ${glide}`}
             style={{
-              transform: `translateZ(calc(var(--depth) / 2)) rotateY(${isOpen ? -180 : 0}deg)`,
+              transform: isOpen
+                ? "translateX(calc(var(--depth) * -1)) translateZ(calc(var(--depth) / -2)) rotateY(-180deg)"
+                : "translateX(0px) translateZ(calc(var(--depth) / 2)) rotateY(0deg)",
             }}
           >
             <span className={`${face} inset-0 overflow-hidden rounded-[2px] bg-white shadow-lg`}>
