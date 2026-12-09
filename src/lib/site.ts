@@ -83,5 +83,16 @@ export const album = {
   title: "Are You Even Awake?",
   year: 2025,
   label: "Romantic Poker Records",
-  buyUrl: "https://goldenflower.bandcamp.com/",
+  buyUrl: "https://goldenflower.bandcamp.com/album/are-you-even-awake",
+  /**
+   * The track the CD on the home page plays, in Bandcamp's embedded player.
+   * IDs are from Bandcamp's Share/Embed menu (the numbers after `album=` and
+   * `track=` in the embed code). Until both are filled in, the CD still spins
+   * but no player is shown.
+   */
+  featuredTrack: {
+    title: "Who Are the People?",
+    bandcampAlbumId: null as number | null,
+    bandcampTrackId: null as number | null,
+  },
 } as const;
