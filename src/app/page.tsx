@@ -21,7 +21,7 @@ export default async function Home() {
           pinned to the same spot in the photo at every screen width; clamp()
           floors keep it readable on phones. */}
       <section className="@container relative w-full bg-[#c9b25a]">
-        <div className="relative aspect-[2000/1331] w-full">
+        <div className="relative aspect-[1910/1234] w-full">
           <Image
             src="/hero-band.jpg"
             alt="The five members of Golden Flower standing against a yellow wall"
