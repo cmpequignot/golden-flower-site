@@ -90,6 +90,6 @@ export const album = {
    */
   featuredTrack: {
     title: "Who Are the People?",
-    src: null as string | null, // e.g. "/album/who-are-the-people.mp3"
+    src: "/album/who-are-the-people.mp3" as string | null,
   },
 } as const;
