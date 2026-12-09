@@ -49,8 +49,8 @@ function IconAppleMusic() {
 
 export default function Header() {
   return (
-    <header className="sticky top-0 z-50 border-b border-line/70 bg-paper/85 backdrop-blur">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+    <header className="sticky top-0 z-50 h-[var(--header-h)] border-b border-line/70 bg-paper/85 backdrop-blur">
+      <nav className="mx-auto flex h-full max-w-6xl items-center justify-between px-5 sm:px-8">
         <Link
           href="/shows"
           className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-soft transition-colors hover:text-blue"
