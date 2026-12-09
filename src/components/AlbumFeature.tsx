@@ -4,15 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import AlbumArt3D, { type AlbumArtHandle } from "@/components/AlbumArt3D";
 import TrackPlayer from "@/components/TrackPlayer";
 import { album } from "@/lib/site";
+import { playClick, unlockClicks } from "@/lib/disc-click";
 
 /*
-  The album feature on the home page: the 3D digipak, centred, with a player
-  for the featured track (an MP3 served by the site) under it, then the
-  Bandcamp link.
+  The album feature on the home page, on a near-black stage: the 3D digipak,
+  centred, with a player for the featured track (an MP3 served by the site)
+  under it, then the Bandcamp link.
 
-  Playing always means the album is open: pressing play opens it (turning it
-  face up first if needed) and the disc spins while the track plays. Pausing
-  only stops the disc; closing the album stops the music.
+  Pressing play runs in order: the album opens (turning face up first if
+  needed), the disc clicks out of its tray, slides over, spins up, and only
+  then does the music start. Pausing stops the music at once; the disc spins
+  down, slides back and clicks in. Closing the album stops the music.
+
+  Browsers only let audio start from a click, and the music starts a couple
+  of seconds after it, so the click starts it muted and the spun-up disc
+  rewinds and unmutes it.
 */
 
 const images = {
@@ -28,24 +34,38 @@ export default function AlbumFeature() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const artRef = useRef<AlbumArtHandle>(null);
   const [open, setOpen] = useState(false);
+  // Wants to play: the disc runs its sequence, the player shows "pause".
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(NaN);
+  // Muted head start while the disc comes out: where to resume from.
+  const priming = useRef<number | null>(null);
   const track = album.featuredTrack;
 
-  // The <audio> element is the source of truth, so the disc and the player
-  // also follow the end of the song and the phone's/OS media controls.
+  // The <audio> element is the source of truth once it is audible, so the
+  // disc and the player also follow the end of the song and the phone's/OS
+  // media controls.
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
     const onPlay = () => {
+      if (priming.current !== null) return;
+      // Started from outside the page (media keys): show the disc.
       setPlaying(true);
-      // However playback started, show the disc it's coming from.
       artRef.current?.faceUp();
       setOpen(true);
     };
-    const onStop = () => setPlaying(false);
-    const onTime = () => setCurrent(audio.currentTime);
+    const onStop = () => {
+      if (priming.current !== null) {
+        audio.currentTime = priming.current;
+        audio.muted = false;
+        priming.current = null;
+      }
+      setPlaying(false);
+    };
+    const onTime = () => {
+      if (priming.current === null) setCurrent(audio.currentTime);
+    };
     const onMeta = () => setDuration(audio.duration);
     const events: [string, () => void][] = [
       ["play", onPlay],
@@ -66,8 +86,10 @@ export default function AlbumFeature() {
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!audio.paused) {
+    unlockClicks();
+    if (playing) {
       audio.pause();
+      setPlaying(false);
       return;
     }
     if ("mediaSession" in navigator) {
@@ -78,60 +100,90 @@ export default function AlbumFeature() {
         artwork: [{ src: "/album-cover.png", sizes: "1400x1400", type: "image/png" }],
       });
     }
-    audio.play().catch(() => setPlaying(false));
+    setPlaying(true);
+    artRef.current?.faceUp();
+    setOpen(true);
+    // Start silently inside this click, so the browser allows it.
+    priming.current = audio.currentTime;
+    audio.muted = true;
+    audio.play().catch(() => {
+      priming.current = null;
+      audio.muted = false;
+      setPlaying(false);
+    });
+  };
+
+  // The disc is out and up to speed: now the music.
+  const onSpunUp = () => {
+    const audio = audioRef.current;
+    if (!audio || !playing) return;
+    if (priming.current !== null) {
+      audio.currentTime = priming.current;
+      priming.current = null;
+    }
+    audio.muted = false;
+    if (audio.paused) audio.play().catch(() => setPlaying(false));
   };
 
   const seek = (seconds: number) => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.currentTime = seconds;
+    if (priming.current !== null) priming.current = seconds;
+    else audio.currentTime = seconds;
     setCurrent(seconds);
   };
 
   const toggleOpen = () => {
     // The disc goes back in the case: the music stops with it.
-    if (open) audioRef.current?.pause();
+    if (open) {
+      audioRef.current?.pause();
+      setPlaying(false);
+    }
+    unlockClicks();
     setOpen(!open);
   };
 
   return (
-    <section className="mx-auto flex max-w-6xl flex-col items-center px-5 py-16 text-center sm:px-8 sm:py-24">
-      <h2 className="text-xs font-semibold uppercase tracking-[0.3em] text-rose sm:text-sm">
-        Debut Studio Album: {album.title}
-      </h2>
+    <section className="bg-[#141414] text-paper">
+      <div className="mx-auto flex max-w-6xl flex-col items-center px-5 py-16 text-center sm:px-8 sm:py-24">
+        <h2 className="sr-only">Debut Studio Album: {album.title}</h2>
 
-      <AlbumArt3D
-        ref={artRef}
-        images={images}
-        alt={`${album.title} CD`}
-        open={open}
-        onToggleOpen={toggleOpen}
-        playing={playing}
-        className="mt-10 w-[calc(100%-7rem)] max-w-[28.5rem] sm:mt-12"
-      />
-
-      {track.src && (
-        <TrackPlayer
-          title={track.title}
-          artist="Golden Flower"
+        <AlbumArt3D
+          ref={artRef}
+          images={images}
+          alt={`${album.title} CD`}
+          open={open}
+          onToggleOpen={toggleOpen}
           playing={playing}
-          current={current}
-          duration={duration}
-          onToggle={togglePlay}
-          onSeek={seek}
-          className="mt-14 max-w-sm sm:mt-16"
+          onSpunUp={onSpunUp}
+          onEject={() => playClick("eject")}
+          onSeat={() => playClick("seat")}
+          className="w-[calc(100%-7rem)] max-w-[34rem]"
         />
-      )}
-      <a
-        href={album.buyUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`${track.src ? "mt-6" : "mt-14 sm:mt-16"} rounded-full bg-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-paper transition-colors hover:bg-blue-deep`}
-      >
-        Buy on Bandcamp
-      </a>
 
-      {track.src && <audio ref={audioRef} src={track.src} preload="metadata" />}
+        {track.src && (
+          <TrackPlayer
+            title={track.title}
+            artist="Golden Flower"
+            playing={playing}
+            current={current}
+            duration={duration}
+            onToggle={togglePlay}
+            onSeek={seek}
+            className="mt-14 max-w-sm sm:mt-16"
+          />
+        )}
+        <a
+          href={album.buyUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${track.src ? "mt-6" : "mt-14 sm:mt-16"} rounded-full bg-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-paper transition-colors hover:bg-blue-deep`}
+        >
+          Buy on Bandcamp
+        </a>
+
+        {track.src && <audio ref={audioRef} src={track.src} preload="metadata" />}
+      </div>
     </section>
   );
 }
