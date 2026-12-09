@@ -14,6 +14,7 @@ export const site = {
   name: "Golden Flower",
   tagline: "Orlando Progressive Jazz",
   bandcamp: "https://goldenflower.bandcamp.com/",
+  spotify: "" as string, // TODO: Golden Flower Spotify artist URL — the nav icon appears once this is set
   appleMusic: "https://music.apple.com/us/artist/golden-flower/567630055",
   socials: {
     instagram: "http://instagram.com/goldenflowermusic",
