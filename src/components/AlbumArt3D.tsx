@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 
 /*
   The CD digipak as a 3D object, built from the print file: a base (back cover
-  outside, "GOLDEN FLOWER" panel inside, with the disc in its tray), a printed
-  spine and paper edges, and a front cover hinged at the spine that swings open
-  like a book.
+  outside, circle-eye panel inside, with the disc in its tray), a printed spine
+  and paper edges, and a front cover hinged at the spine that swings open like
+  a book to show the "GOLDEN FLOWER" panel on its inside.
 
   - The box tilts toward the mouse (window-wide, eased frame by frame). Right
     over the album the tilt gets much stronger, so you see its thickness.
@@ -15,7 +15,9 @@ import { useEffect, useRef, useState } from "react";
   - With it open, the round button on the disc plays/pauses, and the disc spins
     while playing. What "playing" means is up to the parent.
   - The round button to the right flips the whole thing over. Hovering it
-    starts the turn, as a hint of what it does.
+    starts the turn, as a hint of what it does. If the album is open, it
+    closes first, turns over, then opens again, rather than swinging the
+    whole open spread around.
 
   The tilt is a pointer affordance, skipped on touch and for reduced motion;
   everything else works everywhere (reduced motion just jumps).
@@ -25,15 +27,20 @@ import { useEffect, useRef, useState } from "react";
 const REST_X = -3.5;
 const REST_Y = 6;
 /** Tilt (degrees) the pointer adds while it is near the album… */
-const NEAR_TILT = 12;
+const NEAR_TILT = 9.6;
 /** …and on top of that while it is right over the album. */
-const HOVER_TILT = 14;
+const HOVER_TILT = 11.2;
 /** Distance (in half-widths from center) where pointer influence reaches zero. */
 const FALLOFF = 2.4;
 /** Per-frame easing toward the target tilt. */
 const EASE = 0.12;
 /** How far hovering the flip button starts to turn the album (degrees). */
 const PEEK = 26;
+/** Flip while open: how long the cover takes to close, and the turn to settle (ms). */
+const CLOSE_MS = 850;
+const TURN_MS = 950;
+/** Room kept on each side of the album for the flip button (px). */
+const BUTTON_ROOM = 56;
 
 /** Panel proportions from the print file (5.5″ × 4.9″ digipak). */
 const PANEL_W = 2191;
@@ -43,8 +50,10 @@ export type AlbumImages = {
   front: string;
   back: string;
   spine: string;
-  insideLeft: string;
-  insideRight: string;
+  /** Inside of the front cover: on the left when open. */
+  insideCover: string;
+  /** Inside of the back, under the disc: on the right when open. */
+  insideTray: string;
   disc: string;
 };
 
@@ -75,14 +84,43 @@ export default function AlbumArt3D({
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLSpanElement>(null);
   const [flipped, setFlipped] = useState(false);
+  // Closed for the length of a flip, so the album turns over shut.
+  const [shutForFlip, setShutForFlip] = useState(false);
+  const isOpen = open && !shutForFlip;
+  const flipTimers = useRef<number[]>([]);
 
   // Targets the animation loop eases toward; written from events and state.
   const target = useRef({ x: 0, y: 0, gx: 50, gy: 50, k: 0, hover: 0, peek: 0, flip: 0 });
   const wakeRef = useRef<() => void>(() => {});
-  const openRef = useRef(open);
+  const openRef = useRef(isOpen);
   useEffect(() => {
-    openRef.current = open;
-  }, [open]);
+    openRef.current = isOpen;
+  }, [isOpen]);
+
+  // Open, the album is two panels wide: shrink it (never grow) so the spread
+  // and the flip button fit the space the album is centred in.
+  useEffect(() => {
+    const root = rootRef.current;
+    const parent = root?.parentElement;
+    if (!root || !parent) return;
+    const fit = () => {
+      const style = getComputedStyle(parent);
+      const room =
+        parent.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight) -
+        BUTTON_ROOM * 2;
+      const scale = Math.min(1, room / (2 * root.offsetWidth));
+      root.style.setProperty("--open-scale", Math.max(0.3, scale).toFixed(3));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(parent);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => () => flipTimers.current.forEach(clearTimeout), []);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -188,11 +226,31 @@ export default function AlbumArt3D({
   }, []);
 
   const flip = () => {
+    if (flipTimers.current.length) return; // mid-flip
     const next = !flipped;
-    setFlipped(next);
-    target.current.flip = next ? 180 : 0;
+    const turn = () => {
+      setFlipped(next);
+      target.current.flip = next ? 180 : 0;
+      target.current.peek = 0;
+      wakeRef.current();
+    };
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!open || reduced) {
+      turn();
+      return;
+    }
+    // Open: close, turn over, then open again.
     target.current.peek = 0;
     wakeRef.current();
+    setShutForFlip(true);
+    const done = () => {
+      setShutForFlip(false);
+      flipTimers.current = [];
+    };
+    flipTimers.current = [
+      window.setTimeout(turn, CLOSE_MS),
+      window.setTimeout(done, CLOSE_MS + TURN_MS),
+    ];
   };
 
   const setPeek = (on: boolean) => {
@@ -210,15 +268,15 @@ export default function AlbumArt3D({
   // Open, the album is two panels wide: the cover lies to the left of the
   // spine (to the right once flipped). Centre the spine and shrink by
   // --open-scale (smaller on narrow screens) so the spread fits.
-  const shift = open
+  const shift = isOpen
     ? `scale(var(--open-scale)) translateX(${flipped ? -50 : 50}%)`
     : "none";
-  const discPlayable = open && !flipped;
+  const discPlayable = isOpen && !flipped;
 
   return (
     <div
       ref={rootRef}
-      className={`relative [container-type:inline-size] [--depth:4.7cqw] [--gx:50%] [--gy:50%] [--lift:0] [--shadow-x:0px] [--shadow-y:0px] [--open-scale:0.5] sm:[--open-scale:0.7] md:[--open-scale:0.85] lg:[--open-scale:1] ${className ?? ""}`}
+      className={`relative [container-type:inline-size] [--depth:4.7cqw] [--gx:50%] [--gy:50%] [--lift:0] [--shadow-x:0px] [--shadow-y:0px] [--open-scale:0.5] ${className ?? ""}`}
     >
       <div
         className={`relative transition-transform [perspective:1600px] ${glide}`}
@@ -229,8 +287,8 @@ export default function AlbumArt3D({
           aria-hidden
           className={`absolute bottom-[-7%] block h-[14%] rounded-[50%] bg-ink/35 blur-2xl transition-[left,right] ${glide}`}
           style={{
-            left: open && !flipped ? "-96%" : "4%",
-            right: open && flipped ? "-96%" : "4%",
+            left: isOpen && !flipped ? "-96%" : "4%",
+            right: isOpen && flipped ? "-96%" : "4%",
             transform: "translate(var(--shadow-x), var(--shadow-y))",
             opacity: "calc(0.55 + var(--lift) * 0.35)",
           }}
@@ -287,13 +345,13 @@ export default function AlbumArt3D({
             style={{ transform: "translateY(calc(var(--depth) / 2)) rotateX(-90deg)" }}
           />
 
-          {/* Inside right panel, under the tray */}
+          {/* Inside right panel (circle eye), under the tray */}
           <span
             className={`${face} inset-0 overflow-hidden bg-ink`}
             style={{ transform: "translateZ(calc(var(--depth) / 2 - 3px))" }}
           >
             <Image
-              src={images.insideRight}
+              src={images.insideTray}
               alt=""
               width={1400}
               height={1235}
@@ -349,7 +407,7 @@ export default function AlbumArt3D({
           <span
             className={`absolute inset-0 block origin-left transition-transform [transform-style:preserve-3d] ${glide}`}
             style={{
-              transform: `translateZ(calc(var(--depth) / 2)) rotateY(${open ? -180 : 0}deg)`,
+              transform: `translateZ(calc(var(--depth) / 2)) rotateY(${isOpen ? -180 : 0}deg)`,
             }}
           >
             <span className={`${face} inset-0 overflow-hidden rounded-[2px] bg-white shadow-lg`}>
@@ -368,7 +426,7 @@ export default function AlbumArt3D({
               style={{ transform: "rotateY(180deg)" }}
             >
               <Image
-                src={images.insideLeft}
+                src={images.insideCover}
                 alt=""
                 width={1400}
                 height={1235}
@@ -385,11 +443,11 @@ export default function AlbumArt3D({
         <button
           type="button"
           onClick={onToggleOpen}
-          aria-expanded={open}
-          aria-label={open ? "Close the album" : "Open the album"}
-          title={open ? "Close" : "Open"}
+          aria-expanded={isOpen}
+          aria-label={isOpen ? "Close the album" : "Open the album"}
+          title={isOpen ? "Close" : "Open"}
           className="absolute inset-y-0 block w-full cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-blue"
-          style={{ left: open ? (flipped ? "100%" : "-100%") : "0%" }}
+          style={{ left: isOpen ? (flipped ? "100%" : "-100%") : "0%" }}
         />
       </div>
 
@@ -404,7 +462,7 @@ export default function AlbumArt3D({
         className={`absolute left-full top-1/2 ml-3 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-blue bg-paper text-blue shadow-sm transition-[background-color,color,transform] hover:bg-blue hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:ml-4 ${glide}`}
         style={{
           // Open, the spread overhangs this element by (scale − ½) widths.
-          transform: open
+          transform: isOpen
             ? "translate(calc((var(--open-scale) - 0.5) * 100cqw), -50%)"
             : "translate(0px, -50%)",
         }}

@@ -19,8 +19,8 @@ const images = {
   front: "/album/front.webp",
   back: "/album/back.webp",
   spine: "/album/spine.webp",
-  insideLeft: "/album/inside-left.webp",
-  insideRight: "/album/inside-right.webp",
+  insideCover: "/album/inside-cover.webp",
+  insideTray: "/album/inside-tray.webp",
   disc: "/album/disc.webp",
 };
 
@@ -51,10 +51,9 @@ export default function AlbumFeature() {
 
   return (
     <section className="mx-auto flex max-w-6xl flex-col items-center px-5 py-16 text-center sm:px-8 sm:py-24">
-      <p className="text-xs font-semibold uppercase tracking-[0.3em] text-rose">
-        Debut Studio Album
-      </p>
-      <h2 className="sr-only">{album.title}</h2>
+      <h2 className="text-xs font-semibold uppercase tracking-[0.3em] text-rose sm:text-sm">
+        Debut Studio Album: {album.title}
+      </h2>
 
       <AlbumArt3D
         images={images}
@@ -64,7 +63,7 @@ export default function AlbumFeature() {
         playing={playing}
         onTogglePlay={() => setPlaying((p) => !p)}
         trackTitle={track.title}
-        className="mt-10 w-[calc(100%-7rem)] max-w-[22rem] sm:mt-12"
+        className="mt-10 w-[calc(100%-7rem)] max-w-[28.5rem] sm:mt-12"
       />
 
       <div aria-live="polite" className="mt-14 w-full max-w-xl sm:mt-16">
