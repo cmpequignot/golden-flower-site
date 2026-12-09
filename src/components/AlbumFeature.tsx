@@ -28,6 +28,7 @@ const images = {
 const PLAYER_BG = "faf7f1"; // --gf-paper
 const PLAYER_LINK = "2e6d9e"; // --gf-blue
 
+/** Bandcamp's player for the album, opened on one track. */
 function playerUrl(albumId: number, trackId: number) {
   return (
     "https://bandcamp.com/EmbeddedPlayer/" +
@@ -40,10 +41,7 @@ export default function AlbumFeature() {
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const track = album.featuredTrack;
-  const src =
-    track.bandcampAlbumId && track.bandcampTrackId
-      ? playerUrl(track.bandcampAlbumId, track.bandcampTrackId)
-      : null;
+  const src = playerUrl(track.bandcampAlbumId, track.bandcampTrackId);
 
   const toggleOpen = () => {
     // The disc goes back in the case: the music stops with it.
@@ -76,15 +74,13 @@ export default function AlbumFeature() {
               Now Playing:{" "}
               <span className="font-semibold text-blue">{track.title}</span>
             </p>
-            {src && (
-              <iframe
-                title={`Bandcamp player: ${track.title}`}
-                src={src}
-                allow="autoplay; encrypted-media"
-                seamless
-                className="mt-4 h-[120px] w-full rounded-md border border-line"
-              />
-            )}
+            <iframe
+              title={`Bandcamp player: ${track.title}`}
+              src={src}
+              allow="autoplay; encrypted-media"
+              seamless
+              className="mx-auto mt-4 block h-[120px] w-full max-w-[400px] rounded-md border border-line"
+            />
           </div>
         )}
       </div>

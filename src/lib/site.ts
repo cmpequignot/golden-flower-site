@@ -86,13 +86,13 @@ export const album = {
   buyUrl: "https://goldenflower.bandcamp.com/album/are-you-even-awake",
   /**
    * The track the CD on the home page plays, in Bandcamp's embedded player.
-   * IDs are from Bandcamp's Share/Embed menu (the numbers after `album=` and
-   * `track=` in the embed code). Until both are filled in, the CD still spins
-   * but no player is shown.
+   * The album ID is from Bandcamp's Share/Embed code (`album=…`). Without a
+   * track ID the player opens on the album's featured track ("Are You Even
+   * Awake?"), so the track is named too; its ID is in the player's own data.
    */
   featuredTrack: {
     title: "Who Are the People?",
-    bandcampAlbumId: null as number | null,
-    bandcampTrackId: null as number | null,
+    bandcampAlbumId: 2177569747,
+    bandcampTrackId: 3574576190,
   },
 } as const;
