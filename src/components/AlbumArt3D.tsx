@@ -80,6 +80,8 @@ export type AlbumArtHandle = {
   /** If the album shows its back, turn it face up; when it is opening too,
       it stays shut through the turn and opens after. */
   faceUp: () => void;
+  /** The playhead jumped by `seconds`: turn the disc with it. */
+  scrub: (seconds: number) => void;
 };
 
 const clamp = (n: number, min: number, max: number) =>
@@ -101,6 +103,8 @@ export default function AlbumArt3D({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<Digipak | null>(null);
   const [ready, setReady] = useState(false);
+  // The flat cover shows until the 3D scene exists (and stays without WebGL).
+  const [flat, setFlat] = useState(true);
   const [flipped, setFlipped] = useState(false);
   // Closed for the length of a flip, so the album turns over shut.
   const [shutForFlip, setShutForFlip] = useState(false);
@@ -164,11 +168,11 @@ export default function AlbumArt3D({
       root.style.setProperty("--open-scale", scale.toFixed(3));
 
       // Canvas: the section's full width, and the album's height again
-      // above and below.
+      // above and below (room for the turn and the entrance from below).
       const p = parent.getBoundingClientRect();
       const r = root.getBoundingClientRect();
       const width = p.width;
-      const height = r.height * 2.2;
+      const height = r.height * 3;
       canvas.style.left = `${p.left - r.left}px`;
       canvas.style.top = `${(r.height - height) / 2}px`;
       canvas.style.width = `${width}px`;
@@ -204,13 +208,15 @@ export default function AlbumArt3D({
           onSpunUp: () => handlers.current.onSpunUp?.(),
           onReady: () => setReady(true),
         });
+        setFlat(false);
         sceneRef.current.set({
           reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
         });
         fit();
         wakeRef.current();
       } catch {
-        // No WebGL: the flat cover stays.
+        // No WebGL: the flat cover stays, with its shadow.
+        root.style.setProperty("--intro", "1");
       }
     });
     return () => {
@@ -223,14 +229,36 @@ export default function AlbumArt3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [inView, setInView] = useState(false);
+  // Entrance: once half the section is on screen (or, for a section taller
+  // than the screen, once it fills half of it), the album rises into place.
+  useEffect(() => {
+    const section = rootRef.current?.closest("section");
+    if (!section) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const seen =
+          entry.intersectionRatio >= 0.5 ||
+          entry.intersectionRect.height >= window.innerHeight * 0.5;
+        if (!seen) return;
+        setInView(true);
+        observer.disconnect();
+      },
+      { threshold: Array.from({ length: 21 }, (_, i) => i / 20) },
+    );
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
   // State the scene follows directly.
   useEffect(() => {
     sceneRef.current?.set({
       open: hinge,
       disc: discWanted,
       tint: showListen && (hovering || touch),
+      intro: inView,
     });
-  }, [hinge, discWanted, showListen, hovering, touch, ready]);
+  }, [hinge, discWanted, showListen, hovering, touch, ready, inView]);
 
   useEffect(() => {
     const mq = window.matchMedia("(hover: none)");
@@ -392,6 +420,7 @@ export default function AlbumArt3D({
     faceUp: () => {
       if (flipped) flip(true);
     },
+    scrub: (seconds: number) => sceneRef.current?.scrub(seconds),
   }));
 
   const setPeek = (on: boolean) => {
@@ -420,7 +449,7 @@ export default function AlbumArt3D({
             left: hinge ? "calc(50% - var(--open-scale) * 96%)" : "4%",
             right: hinge ? "calc(50% - var(--open-scale) * 96%)" : "4%",
             transform: "translate(var(--shadow-x), var(--shadow-y))",
-            opacity: "calc(0.55 + var(--lift) * 0.35)",
+            opacity: "calc((0.55 + var(--lift) * 0.35) * var(--intro, 0))",
           }}
         />
 
@@ -431,13 +460,15 @@ export default function AlbumArt3D({
           width={1400}
           height={1235}
           sizes="(max-width: 768px) 70vw, 544px"
-          className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${ready ? "opacity-0" : "opacity-100"}`}
+          className={`absolute inset-0 h-full w-full ${flat ? "" : "invisible"}`}
         />
 
+        {/* The scene fades it in as the album rises. */}
         <canvas
           ref={canvasRef}
           aria-hidden
-          className={`pointer-events-none absolute transition-opacity duration-500 ${ready ? "opacity-100" : "opacity-0"}`}
+          className="pointer-events-none absolute"
+          style={{ opacity: 0 }}
         />
 
         {/* LISTEN: a flat overlay centred on the closed album (the click
@@ -492,6 +523,8 @@ export default function AlbumArt3D({
         title={flipped ? "Turn face up" : "Turn over"}
         className={`absolute left-full top-1/2 ml-3 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/40 bg-white/5 text-white shadow-sm transition-[background-color,color,transform] hover:bg-white hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:ml-4 ${glide}`}
         style={{
+          // Arrives with the album.
+          opacity: "var(--intro, 0)",
           // Open, the spread overhangs this element by (scale − ½) widths.
           transform: hinge
             ? "translate(calc((var(--open-scale) - 0.5) * 100cqw), -50%)"

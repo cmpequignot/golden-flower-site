@@ -47,10 +47,18 @@ const TRAY_INSET_Y = 0.4;
 /** Where the playing disc goes: up toward the viewer, then toward the spine. */
 const DISC_LIFT = 22;
 const DISC_SLIDE = 36;
-/** Disc timing (seconds) and full speed (one turn per 1.8 s). */
+/** Disc timing (seconds) and full speed (one turn per 2.25 s). */
 const POP_S = 0.38;
 const SLIDE_S = 0.6;
-const OMEGA = (Math.PI * 2) / 1.8;
+const OMEGA = (Math.PI * 2) / 2.25;
+/** Scrubbing: the disc turns with the playhead (OMEGA per second of audio),
+    eased over this time constant, and at most this many turns per jump. */
+const SCRUB_TAU = 0.14;
+const SCRUB_MAX = Math.PI * 2 * 4;
+/** Entrance: the album starts this far below its place (mm), tipped face
+    down (degrees), and springs up when the section scrolls into view. */
+const INTRO_DROP = 110;
+const INTRO_TILT = 42;
 const SPIN_TAU = 0.45;
 /** Opening and closing (seconds). */
 export const OPEN_S = 1.0;
@@ -80,6 +88,8 @@ export type DigipakWants = {
   gy: number;
   openScale: number;
   reduced: boolean;
+  /** The section is in view: rise into place. */
+  intro: boolean;
 };
 
 export type DigipakEvents = {
@@ -451,12 +461,16 @@ export function createDigipak(
     gy: 50,
     openScale: 0.5,
     reduced: false,
+    intro: false,
   };
   let open = 0; // linear 0–1
   let lift = 0;
   let slide = 0;
   let omega = 0;
   let angle = 0;
+  let scrub = 0; // angle still to turn from seeking
+  let intro = 0; // 0 = below and tipped, 1 = in place (springs past a little)
+  let introVelocity = 0;
   let spunUp = false;
   let tintNow = 0;
   let layout: Layout = { width: 1, height: 1, albumWidth: 1, dx: 0, dy: 0 };
@@ -509,7 +523,9 @@ export function createDigipak(
         if (lift === 0) events.onSeat();
       }
     }
-    angle -= omega * dt;
+    const scrubStep = scrub * (1 - Math.exp(-dt / SCRUB_TAU));
+    scrub -= scrubStep;
+    angle -= omega * dt + scrubStep;
     discLift.position.z = DISC_LIFT * easeSine(lift);
     discSlide.position.x = -DISC_SLIDE * easeSine(slide);
     discSpin.rotation.z = angle;
@@ -522,7 +538,28 @@ export function createDigipak(
     // Pose about the pivot: the box's centre closed, the spine's middle open.
     pivot.lerpVectors(pivotClosed, pivotOpen, o);
     model.position.copy(pivot).multiplyScalar(-1);
-    pose.rotation.set(THREE.MathUtils.degToRad(-wants.rotX), THREE.MathUtils.degToRad(wants.rotY), 0);
+    // Entrance: a spring from below, once the art has loaded.
+    if (wants.intro && ready) {
+      if (wants.reduced) {
+        intro = 1;
+        introVelocity = 0;
+      } else {
+        const steps = dt * 60;
+        for (let i = 0; i < Math.max(1, Math.round(steps)); i++) {
+          introVelocity = (introVelocity + (1 - intro) * 0.022) * 0.83;
+          intro += introVelocity;
+        }
+      }
+    }
+    const away = 1 - intro;
+    canvas.style.opacity = Math.min(1, Math.max(0, intro * 2.5)).toFixed(3);
+    canvas.parentElement?.style.setProperty("--intro", Math.min(1, Math.max(0, intro)).toFixed(3));
+    pose.position.y = -INTRO_DROP * away;
+    pose.rotation.set(
+      THREE.MathUtils.degToRad(-wants.rotX + INTRO_TILT * away),
+      THREE.MathUtils.degToRad(wants.rotY),
+      0,
+    );
     const turn = Math.abs(Math.sin(THREE.MathUtils.degToRad(wants.rotY)));
     const scale = THREE.MathUtils.lerp(1, wants.openScale, o) * (1 + wants.k * 0.015 + turn * 0.08);
     pose.scale.setScalar(scale);
@@ -567,6 +604,10 @@ export function createDigipak(
   io.observe(canvas);
 
   return {
+    /** The playhead moved by `seconds` (a seek): turn the disc with it. */
+    scrub(seconds: number) {
+      scrub += THREE.MathUtils.clamp(seconds * OMEGA, -SCRUB_MAX, SCRUB_MAX);
+    },
     set(next: Partial<DigipakWants>) {
       Object.assign(wants, next);
     },

@@ -128,6 +128,8 @@ export default function AlbumFeature() {
   const seek = (seconds: number) => {
     const audio = audioRef.current;
     if (!audio) return;
+    // The disc turns with the playhead, like a record under a finger.
+    artRef.current?.scrub(seconds - (priming.current ?? audio.currentTime));
     if (priming.current !== null) priming.current = seconds;
     else audio.currentTime = seconds;
     setCurrent(seconds);
@@ -161,26 +163,29 @@ export default function AlbumFeature() {
           className="w-[calc(100%-7rem)] max-w-[34rem]"
         />
 
-        {track.src && (
-          <TrackPlayer
-            title={track.title}
-            artist="Golden Flower"
-            playing={playing}
-            current={current}
-            duration={duration}
-            onToggle={togglePlay}
-            onSeek={seek}
-            className="mt-14 max-w-sm sm:mt-16"
-          />
-        )}
-        <a
-          href={album.buyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`${track.src ? "mt-6" : "mt-14 sm:mt-16"} rounded-full bg-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-paper transition-colors hover:bg-blue-deep`}
-        >
-          Buy on Bandcamp
-        </a>
+        {/* Player and the store link side by side (stacked on phones). */}
+        <div className="mt-14 flex w-full flex-wrap items-center justify-center gap-4 sm:mt-16 sm:gap-5">
+          {track.src && (
+            <TrackPlayer
+              title={track.title}
+              artist="Golden Flower"
+              playing={playing}
+              current={current}
+              duration={duration}
+              onToggle={togglePlay}
+              onSeek={seek}
+              className="w-full max-w-sm"
+            />
+          )}
+          <a
+            href={album.buyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 rounded-full bg-blue px-7 py-3 text-sm font-semibold uppercase tracking-[0.15em] text-paper transition-colors hover:bg-blue-deep"
+          >
+            Buy on Bandcamp
+          </a>
+        </div>
 
         {track.src && <audio ref={audioRef} src={track.src} preload="metadata" />}
       </div>
