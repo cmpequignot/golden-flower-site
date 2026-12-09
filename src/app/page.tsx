@@ -108,7 +108,7 @@ export default async function Home() {
       </section>
 
       {/* Album press quote */}
-      <figure className="bg-rose px-5 py-14 text-center text-white sm:px-8 sm:py-20">
+      <figure className="bg-gold px-5 py-14 text-center text-white sm:px-8 sm:py-20">
         <blockquote className="mx-auto max-w-3xl font-serif text-xl italic leading-snug sm:text-2xl">
           “With this album, Golden Flower claim their niche with a sense of
           vivacity and adventure. Sonic novelty and free spirit converge to
