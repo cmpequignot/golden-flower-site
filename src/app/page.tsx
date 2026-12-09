@@ -99,9 +99,12 @@ export default async function Home() {
           </div>
           <div className="order-1 flex justify-center md:order-2">
             <AlbumArt3D
-              src="/album-cover.png"
-              alt={`${album.title} album cover`}
-              className="w-full max-w-md"
+              front="/album/front.webp"
+              back="/album/back.webp"
+              spine="/album/spine.webp"
+              disc="/album/disc.webp"
+              alt={`${album.title} CD`}
+              className="mr-14 w-full max-w-sm sm:mr-16"
             />
           </div>
         </div>
