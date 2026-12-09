@@ -203,8 +203,9 @@ export default async function Home() {
 
       {/* Bio */}
       <section className="mx-auto max-w-3xl px-5 py-16 sm:px-8 sm:py-24">
-        <div className="space-y-6 text-lg leading-relaxed text-ink-soft">
-          <p>
+        <div className="space-y-5 font-prose text-[1.25rem] leading-[1.5] text-pretty text-ink/80 [font-optical-sizing:auto] sm:text-[1.4rem]">
+          {/* Lead paragraph a step up, the rest at reading size. */}
+          <p className="text-[1.35rem] leading-[1.42] text-ink sm:text-[1.55rem]">
             Forged in the heat of Florida comes one of the most exciting new
             voices in progressive jazz — Golden Flower is a progressive jazz band
             based in Orlando. The group focuses on the heartbeat of rhythm in

@@ -55,6 +55,7 @@
   --font-sans: var(--font-inter);
   --font-display: var(--font-space-grotesk);
   --font-serif: var(--font-fraunces);
+  --font-prose: var(--font-newsreader);
 }
 
 body {
