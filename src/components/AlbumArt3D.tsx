@@ -11,6 +11,9 @@ import { useEffect, useRef, useState } from "react";
 
   - The box tilts toward the mouse (window-wide, eased frame by frame). Right
     over the album the tilt gets much stronger, so you see its thickness.
+  - Hovering the closed album tints it blue and shows a LISTEN button (always
+    shown on touch screens, which can't hover). The first click opens the
+    album and retires LISTEN for the visit.
   - Clicking the album opens it; clicking the open cover closes it.
   - With it open, the round button on the disc plays/pauses, and the disc spins
     while playing. The audio itself belongs to the parent; with no
@@ -88,6 +91,9 @@ export default function AlbumArt3D({
   // Closed for the length of a flip, so the album turns over shut.
   const [shutForFlip, setShutForFlip] = useState(false);
   const isOpen = open && !shutForFlip;
+  // The LISTEN prompt, until the album is first opened.
+  const [listenDone, setListenDone] = useState(false);
+  const showListen = !listenDone && !isOpen && !flipped;
   const flipTimers = useRef<number[]>([]);
 
   // Targets the animation loop eases toward; written from events and state.
@@ -273,6 +279,10 @@ export default function AlbumArt3D({
     ? `scale(var(--open-scale)) translateX(calc(${flipped ? -50 : 50}% ${flipped ? "-" : "+"} var(--depth) / 2))`
     : "none";
   const discPlayable = isOpen && !flipped;
+  // Spine: the left edge when closed; folded flat beside the cover when open.
+  const spineTransform = isOpen
+    ? "translateX(calc(var(--depth) * -1)) translateZ(calc(var(--depth) / -2)) rotateY(-180deg)"
+    : "translateX(calc(var(--depth) / -2)) translateZ(0px) rotateY(-90deg)";
 
   return (
     <div
@@ -280,7 +290,7 @@ export default function AlbumArt3D({
       className={`relative [container-type:inline-size] [--depth:4.7cqw] [--gx:50%] [--gy:50%] [--lift:0] [--shadow-x:0px] [--shadow-y:0px] [--open-scale:0.5] ${className ?? ""}`}
     >
       <div
-        className={`relative transition-transform [perspective:1600px] ${glide}`}
+        className={`group/album relative transition-transform [perspective:1600px] ${glide}`}
         style={{ transform: shift }}
       >
         {/* Contact shadow under the album, nudged opposite the tilt */}
@@ -319,31 +329,30 @@ export default function AlbumArt3D({
           {/* Spine. Closed, it is the album's left edge; open, it folds flat
               between the back and the cover (as on the print sheet), so the
               open album seen from behind reads back | spine | front. */}
+          {/* Two flat faces rather than a nested 3D group: Chrome mis-sorts a
+              nested group here and lets the tray panel show over the cover. */}
           <span
             aria-hidden
-            className={`absolute inset-y-0 left-0 block w-[var(--depth)] transition-transform [transform-style:preserve-3d] ${glide}`}
-            style={{
-              transform: isOpen
-                ? "translateX(calc(var(--depth) * -1)) translateZ(calc(var(--depth) / -2)) rotateY(-180deg)"
-                : "translateX(calc(var(--depth) / -2)) translateZ(0px) rotateY(-90deg)",
-            }}
+            className={`${face} inset-y-0 left-0 w-[var(--depth)] overflow-hidden transition-transform ${glide}`}
+            style={{ transform: spineTransform }}
           >
-            <span className={`${face} inset-0 overflow-hidden`}>
-              <Image
-                src={images.spine}
-                alt=""
-                width={66}
-                height={1235}
-                sizes="40px"
-                className="h-full w-full object-fill brightness-90"
-              />
-            </span>
-            {/* Its inside, seen between the panels when open */}
-            <span
-              className={`${face} inset-0 bg-[#1b1b1b]`}
-              style={{ transform: "rotateY(180deg)" }}
+            <Image
+              src={images.spine}
+              alt=""
+              width={66}
+              height={1235}
+              sizes="40px"
+              className="h-full w-full object-fill brightness-90"
             />
           </span>
+          {/* Its inside, seen between the panels when open. Hidden when closed
+              and kept a hair off the outside face: two faces in one plane make
+              Chrome draw the tray panel over the cover's edge. */}
+          <span
+            aria-hidden
+            className={`${face} inset-y-0 left-0 w-[var(--depth)] bg-[#1b1b1b] transition-transform ${glide} ${isOpen ? "visible" : "invisible"}`}
+            style={{ transform: `${spineTransform} rotateY(180deg) translateZ(0.5px)` }}
+          />
           {/* The tray's side wall, just inside the spine: shows once it folds away */}
           <span
             aria-hidden
@@ -446,6 +455,20 @@ export default function AlbumArt3D({
                 className="h-full w-full object-cover"
               />
               <Lighting />
+              {/* LISTEN: blue tint and outline button on hover (the click
+                  itself lands on the open/close button above the album) */}
+              <span
+                aria-hidden
+                className={`absolute inset-0 flex items-center justify-center bg-gradient-to-t from-blue/60 via-blue/30 to-blue-deep/10 transition-opacity duration-300 motion-reduce:transition-none ${
+                  showListen
+                    ? "opacity-0 group-hover/album:opacity-100 group-has-[:focus-visible]/album:opacity-100 [@media(hover:none)]:opacity-100"
+                    : "opacity-0"
+                }`}
+              >
+                <span className="rounded-full border-2 border-white px-7 py-3 text-sm font-semibold uppercase tracking-[0.2em] text-white shadow-[0_2px_12px_rgba(23,48,60,0.25)] [text-shadow:0_1px_6px_rgba(23,48,60,0.35)]">
+                  Listen
+                </span>
+              </span>
             </span>
             <span
               className={`${face} inset-0 overflow-hidden rounded-[2px] bg-ink`}
@@ -468,9 +491,12 @@ export default function AlbumArt3D({
             the disc and its play button stay clickable. */}
         <button
           type="button"
-          onClick={onToggleOpen}
+          onClick={() => {
+            if (!isOpen) setListenDone(true);
+            onToggleOpen();
+          }}
           aria-expanded={isOpen}
-          aria-label={isOpen ? "Close the album" : "Open the album"}
+          aria-label={isOpen ? "Close the album" : showListen ? "Listen: open the album" : "Open the album"}
           title={isOpen ? "Close" : "Open"}
           className="absolute inset-y-0 block w-full cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-blue"
           style={{ left: isOpen ? (flipped ? "100%" : "-100%") : "0%" }}
