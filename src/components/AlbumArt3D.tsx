@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 
 /*
   The CD digipak as a 3D object, built from the print file: a base (back cover
@@ -15,9 +15,9 @@ import { useEffect, useRef, useState } from "react";
     shown on touch screens, which can't hover), whenever it is closed face
     up, including after it has been opened and closed again.
   - Clicking the album opens it; clicking the open cover closes it.
-  - With it open, the round button on the disc plays/pauses, and the disc spins
-    while playing. The audio itself belongs to the parent; with no
-    onTogglePlay, the disc has no button.
+  - The disc spins while `playing`. The audio and its player belong to the
+    parent, which can call `faceUp()` (via ref) to turn the album face up
+    before it opens, so the disc shows.
   - The round button to the right flips the whole thing over. Hovering it
     starts the turn, as a hint of what it does. If the album is open, it
     closes first, turns over, then opens again, rather than swinging the
@@ -75,9 +75,14 @@ type Props = {
   open: boolean;
   onToggleOpen: () => void;
   playing: boolean;
-  onTogglePlay?: () => void;
-  trackTitle: string;
   className?: string;
+  ref?: Ref<AlbumArtHandle>;
+};
+
+export type AlbumArtHandle = {
+  /** If the album shows its back, turn it face up; when it is opening too,
+      it stays shut through the turn and opens after. */
+  faceUp: () => void;
 };
 
 const clamp = (n: number, min: number, max: number) =>
@@ -89,9 +94,8 @@ export default function AlbumArt3D({
   open,
   onToggleOpen,
   playing,
-  onTogglePlay,
-  trackTitle,
   className,
+  ref,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLSpanElement>(null);
@@ -240,7 +244,9 @@ export default function AlbumArt3D({
     };
   }, []);
 
-  const flip = () => {
+  // `opening`: the parent is opening the album in the same moment, so treat
+  // it as open (closed now, it turns first and opens once face up).
+  const flip = (opening = false) => {
     if (flipTimers.current.length) return; // mid-flip
     const next = !flipped;
     const turn = () => {
@@ -250,7 +256,7 @@ export default function AlbumArt3D({
       wakeRef.current();
     };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!open || reduced) {
+    if ((!open && !opening) || reduced) {
       turn();
       return;
     }
@@ -262,11 +268,18 @@ export default function AlbumArt3D({
       setShutForFlip(false);
       flipTimers.current = [];
     };
+    const closing = open ? CLOSE_MS : 0;
     flipTimers.current = [
-      window.setTimeout(turn, CLOSE_MS),
-      window.setTimeout(done, CLOSE_MS + TURN_MS),
+      window.setTimeout(turn, closing),
+      window.setTimeout(done, closing + TURN_MS),
     ];
   };
+
+  useImperativeHandle(ref, () => ({
+    faceUp: () => {
+      if (flipped) flip(true);
+    },
+  }));
 
   const setPeek = (on: boolean) => {
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
@@ -286,7 +299,6 @@ export default function AlbumArt3D({
   const shift = isOpen
     ? `scale(var(--open-scale)) translateX(calc(${flipped ? -50 : 50}% ${flipped ? "-" : "+"} var(--depth) / 2))`
     : "none";
-  const discPlayable = isOpen && !flipped;
   // The two steps' timing: the swing goes first when opening, last when closing.
   const swingTiming = {
     transitionDuration: `${SWING_MS}ms`,
@@ -416,7 +428,7 @@ export default function AlbumArt3D({
             <Lighting />
           </span>
 
-          {/* The disc in its tray, with the play button at its centre */}
+          {/* The disc in its tray: spins while the track plays */}
           <span
             className="absolute left-1/2 top-1/2 block aspect-square w-[85%] [transform-style:preserve-3d]"
             style={{ transform: "translate(-50%, -50%) translateZ(calc(var(--depth) / 2 - 2px))" }}
@@ -434,30 +446,6 @@ export default function AlbumArt3D({
                 className="h-full w-full rounded-full"
               />
             </span>
-            {onTogglePlay && (
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              tabIndex={discPlayable ? 0 : -1}
-              aria-hidden={!discPlayable}
-              aria-pressed={playing}
-              aria-label={playing ? `Pause “${trackTitle}”` : `Play “${trackTitle}”`}
-              title={playing ? "Pause" : `Play “${trackTitle}”`}
-              className={`absolute left-1/2 top-1/2 flex aspect-square w-[calc(min(3.5rem/var(--open-scale),32cqw))] cursor-pointer items-center justify-center rounded-full bg-blue text-paper shadow-[0_4px_14px_rgba(0,0,0,0.45)] ring-4 ring-paper/90 transition-colors hover:bg-blue-deep focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper ${opaque} ${discPlayable ? "" : "pointer-events-none"}`}
-              style={{ transform: "translate(-50%, -50%) translateZ(2px)" }}
-            >
-              <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="h-[42%] w-[42%]">
-                {playing ? (
-                  <>
-                    <rect x="5.5" y="4" width="4.5" height="16" rx="1.2" />
-                    <rect x="14" y="4" width="4.5" height="16" rx="1.2" />
-                  </>
-                ) : (
-                  <path d="M7 4.2v15.6a1 1 0 0 0 1.5.86l12.6-7.8a1 1 0 0 0 0-1.72L8.5 3.34A1 1 0 0 0 7 4.2Z" />
-                )}
-              </svg>
-            </button>
-            )}
           </span>
 
           {/* ── Front cover (click-through: the open/close button handles clicks):
@@ -536,7 +524,7 @@ export default function AlbumArt3D({
       {/* Flip button, to the right of the album (open or closed) */}
       <button
         type="button"
-        onClick={flip}
+        onClick={() => flip()}
         onPointerEnter={() => setPeek(true)}
         onPointerLeave={() => setPeek(false)}
         aria-label={flipped ? "Turn the album face up" : "Turn the album over"}
