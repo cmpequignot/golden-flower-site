@@ -67,6 +67,7 @@ Full listing: ${siteUrl}/shows
 
 - Album and merch (Bandcamp): ${site.bandcamp}
 - Apple Music: ${site.appleMusic}
+- Spotify: ${site.spotify}
 - Instagram: ${site.socials.instagram}
 - Facebook: ${site.socials.facebook}
 - YouTube: ${site.socials.youtube}

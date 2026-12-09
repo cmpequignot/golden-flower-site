@@ -98,17 +98,15 @@ export default function Header() {
             >
               <IconYouTube />
             </a>
-            {site.spotify && (
-              <a
-                href={site.spotify}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Spotify"
-                className="transition-colors hover:text-blue"
-              >
-                <IconSpotify />
-              </a>
-            )}
+            <a
+              href={site.spotify}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Spotify"
+              className="transition-colors hover:text-blue"
+            >
+              <IconSpotify />
+            </a>
             <a
               href={site.appleMusic}
               target="_blank"
