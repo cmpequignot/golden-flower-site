@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import AlbumFeature from "@/components/AlbumFeature";
+import Gallery from "@/components/Gallery";
 import NewsletterForm from "@/components/NewsletterForm";
 import { members, site } from "@/lib/site";
 import { formatShowDate, formatShowTime, getShows } from "@/lib/shows";
@@ -116,6 +117,9 @@ export default async function Home() {
           </a>
         </figcaption>
       </figure>
+
+      {/* Photo gallery */}
+      <Gallery />
 
       {/* Upcoming shows — highlight the next one, link to the full list */}
       {nextShow && (

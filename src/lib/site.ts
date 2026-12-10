@@ -94,3 +94,27 @@ export const album = {
     src: "/album/who-are-the-people.mp3" as string | null,
   },
 } as const;
+
+/**
+ * Photos for the home page gallery, in order. Files live in /public/gallery.
+ * Each is cropped in the strip to a wide (3:2) or tall (4:5) frame, set by
+ * `shape`; alternate them for an editorial rhythm. `focus` is the CSS
+ * object-position that keeps the subject in frame. `caption` is optional and
+ * shows next to the photo's number.
+ */
+export const gallery: {
+  src: string;
+  shape: "wide" | "tall";
+  focus?: string;
+  alt: string;
+  caption?: string;
+}[] = [
+  { src: "/gallery/bow.webp", shape: "wide", focus: "50% 70%", alt: "The five members of Golden Flower taking a bow on stage, the pianist waving" },
+  { src: "/gallery/bass.webp", shape: "tall", focus: "50% 25%", alt: "Golden Flower's bassist playing a six-string electric bass outdoors", caption: "College Park" },
+  { src: "/gallery/blue-bamboo.webp", shape: "wide", focus: "50% 60%", alt: "Golden Flower performing under blue stage lights", caption: "Blue Bamboo Center for the Arts" },
+  { src: "/gallery/drums.webp", shape: "tall", focus: "60% 35%", alt: "Golden Flower's drummer playing an outdoor set at sunset", caption: "College Park" },
+  { src: "/gallery/keys.webp", shape: "wide", focus: "55% 30%", alt: "Golden Flower's keyboardist in sunglasses playing a Hohner Pianet", caption: "College Park" },
+  { src: "/gallery/violin.webp", shape: "tall", focus: "45% 25%", alt: "Golden Flower's violinist playing electric violin outdoors", caption: "College Park" },
+  { src: "/gallery/listening-room.webp", shape: "wide", focus: "50% 55%", alt: "Golden Flower playing in a small venue under string lights" },
+  { src: "/gallery/fringe.webp", shape: "tall", focus: "60% 45%", alt: "Golden Flower performing in a tent under purple and red lights", caption: "Orlando Fringe" },
+];
