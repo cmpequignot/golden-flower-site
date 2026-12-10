@@ -118,9 +118,6 @@ export default async function Home() {
         </figcaption>
       </figure>
 
-      {/* Photo gallery */}
-      <Gallery />
-
       {/* Upcoming shows — highlight the next one, link to the full list */}
       {nextShow && (
         <section className="border-t border-line/70 bg-paper-alt">
@@ -237,8 +234,11 @@ export default async function Home() {
         </Link>
       </section>
 
+      {/* Photo gallery */}
+      <Gallery />
+
       {/* Video */}
-      <section className="mx-auto max-w-4xl px-5 pb-16 sm:px-8 sm:pb-24">
+      <section className="mx-auto max-w-4xl px-5 py-16 sm:px-8 sm:py-24">
         <div className="relative aspect-video overflow-hidden rounded-2xl border border-line bg-black shadow-lg">
           <iframe
             className="absolute inset-0 h-full w-full"
