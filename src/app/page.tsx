@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import AlbumFeature from "@/components/AlbumFeature";
+import Gallery from "@/components/Gallery";
 import NewsletterForm from "@/components/NewsletterForm";
 import { members, site } from "@/lib/site";
 import { formatShowDate, formatShowTime, getShows } from "@/lib/shows";
@@ -233,8 +234,11 @@ export default async function Home() {
         </Link>
       </section>
 
+      {/* Photo gallery */}
+      <Gallery />
+
       {/* Video */}
-      <section className="mx-auto max-w-4xl px-5 pb-16 sm:px-8 sm:pb-24">
+      <section className="mx-auto max-w-4xl px-5 py-16 sm:px-8 sm:py-24">
         <div className="relative aspect-video overflow-hidden rounded-2xl border border-line bg-black shadow-lg">
           <iframe
             className="absolute inset-0 h-full w-full"
