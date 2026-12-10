@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -16,41 +17,69 @@ export default async function Home() {
 
   return (
     <>
-      {/* Hero — band against the yellow wall, lockup over the left player's knee.
-          Sizes and offsets use container-width units (cqw) so the lockup stays
-          pinned to the same spot in the photo at every screen width; clamp()
-          floors keep it readable on phones. */}
-      <section className="@container relative w-full bg-[#c9b25a]">
-        <div className="relative aspect-[1910/1234] w-full">
-          <Image
-            src="/hero-band.jpg"
-            alt="The five members of Golden Flower standing against a yellow wall"
-            fill
-            sizes="100vw"
-            preload
-            className="object-cover"
-          />
-          {/* Soft shade behind the lockup so it reads over the wall and jeans. */}
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-[radial-gradient(ellipse_at_12%_82%,rgba(0,0,0,0.55),rgba(0,0,0,0.2)_30%,transparent_55%)]"
-          />
-          <div className="absolute bottom-[max(14px,8cqw)] left-[max(16px,3.5cqw)] w-[max(140px,25cqw)]">
-            <h1>
-              <Image
-                src="/logo.png"
-                alt={site.name}
-                width={960}
-                height={354}
-                preload
-                sizes="(max-width: 600px) 140px, 25vw"
-                className="h-auto w-full brightness-0 invert drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
-              />
-            </h1>
-            <p className="mt-[max(6px,0.9cqw)] text-[max(8.5px,1.15cqw)] font-semibold uppercase tracking-[0.2em] whitespace-nowrap sm:tracking-[0.3em] text-paper drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
-              {site.tagline}
-            </p>
-          </div>
+      {/* Hero — band against the yellow wall, filling the viewport under the
+          sticky header. The photo is cropped to fit (object-cover), held near
+          the top so the faces stay in frame. The lockup stays pinned over the
+          left player's knee: the vars below rebuild the photo's rendered size
+          and offset from the section's size (cqw/cqh), and the lockup is placed
+          in photo units, clamped to stay on screen. */}
+      <section
+        className="relative h-[calc(100dvh-var(--header-h))] min-h-[22rem] w-full overflow-hidden bg-[#c9b25a] [container-type:size]"
+        style={
+          {
+            // Rendered photo size under object-cover (1910 × 1234 source).
+            "--iw": "max(100cqw, 100cqh * 1910 / 1234)",
+            "--ih": "max(100cqh, 100cqw * 1234 / 1910)",
+            // How much of the photo hangs below the section (cropped away).
+            "--below": "calc((var(--ih) - 100cqh) * (1 - 0.12))",
+            // Lockup: 3.5% / 8% / 25% of the photo, as when it was uncropped.
+            "--lx": "max(16px, (100cqw - var(--iw)) / 2 + var(--iw) * 0.035)",
+            "--lb": "max(14px, var(--iw) * 0.08 - var(--below))",
+            "--lw": "clamp(140px, var(--iw) * 0.25, 45cqw)",
+          } as CSSProperties
+        }
+      >
+        <Image
+          src="/hero-band.jpg"
+          alt="The five members of Golden Flower standing against a yellow wall"
+          fill
+          sizes="(max-aspect-ratio: 1910/1234) 155vh, 100vw"
+          preload
+          className="object-cover object-[50%_12%]"
+        />
+        {/* Soft shade behind the lockup so it reads over the wall and jeans. */}
+        <div
+          aria-hidden
+          className="absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(calc(var(--lw) * 2.7) calc(var(--lw) * 1.65) at calc(var(--lx) + var(--lw) * 0.4) calc(100cqh - var(--lb) - var(--lw) * 0.2), rgba(0,0,0,0.55), rgba(0,0,0,0.2) 30%, transparent 55%)",
+          }}
+        />
+        <div
+          className="absolute"
+          style={{ left: "var(--lx)", bottom: "var(--lb)", width: "var(--lw)" }}
+        >
+          <h1>
+            <Image
+              src="/logo.png"
+              alt={site.name}
+              width={960}
+              height={354}
+              preload
+              sizes="(max-width: 600px) 140px, 25vw"
+              className="h-auto w-full brightness-0 invert drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
+            />
+          </h1>
+          <p
+            className="font-semibold uppercase tracking-[0.2em] whitespace-nowrap sm:tracking-[0.3em] text-paper drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
+            style={{
+              marginTop: "max(6px, var(--lw) * 0.036)",
+              fontSize: "max(8.5px, var(--lw) * 0.046)",
+            }}
+          >
+            {site.tagline}
+          </p>
         </div>
       </section>
 
@@ -174,8 +203,9 @@ export default async function Home() {
 
       {/* Bio */}
       <section className="mx-auto max-w-3xl px-5 py-16 sm:px-8 sm:py-24">
-        <div className="space-y-6 text-lg leading-relaxed text-ink-soft">
-          <p>
+        <div className="space-y-5 font-prose text-[1.25rem] leading-[1.5] text-pretty text-ink/80 [font-optical-sizing:auto] sm:text-[1.4rem]">
+          {/* Lead paragraph a step up, the rest at reading size. */}
+          <p className="text-[1.35rem] leading-[1.42] text-ink sm:text-[1.55rem]">
             Forged in the heat of Florida comes one of the most exciting new
             voices in progressive jazz — Golden Flower is a progressive jazz band
             based in Orlando. The group focuses on the heartbeat of rhythm in

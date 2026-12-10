@@ -21,8 +21,18 @@
   --gf-ink-soft: #4a6069; /* muted text */
   --gf-line: #ddd5c7; /* hairline / borders */
 
+  /* Sticky header's height (border included): the hero fills the rest of
+     the viewport. */
+  --header-h: 4.25rem;
+
   --background: var(--gf-paper);
   --foreground: var(--gf-ink);
+}
+
+@media (min-width: 40rem) {
+  :root {
+    --header-h: 4.5rem;
+  }
 }
 
 @theme inline {
@@ -45,6 +55,7 @@
   --font-sans: var(--font-inter);
   --font-display: var(--font-space-grotesk);
   --font-serif: var(--font-fraunces);
+  --font-prose: var(--font-newsreader);
 }
 
 body {

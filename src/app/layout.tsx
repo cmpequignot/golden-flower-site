@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces, Inter, Space_Grotesk } from "next/font/google";
+import { Fraunces, Inter, Newsreader, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -25,6 +25,16 @@ const fraunces = Fraunces({
   subsets: ["latin"],
   display: "swap",
   axes: ["opsz", "SOFT", "WONK"],
+});
+
+// Reading serif for long-form copy (the bio): sturdy at text sizes, and
+// close enough in spirit to Fraunces to sit under it.
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
+  subsets: ["latin"],
+  display: "swap",
+  style: ["normal", "italic"],
+  axes: ["opsz"],
 });
 
 /** Kept under ~160 characters so search engines show it without truncating. */
@@ -86,7 +96,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${spaceGrotesk.variable} ${fraunces.variable} h-full`}
+      className={`${inter.variable} ${spaceGrotesk.variable} ${fraunces.variable} ${newsreader.variable} h-full`}
     >
       <body className="min-h-full flex flex-col">
         {/* Site-wide entity data: who the band is, and what this site is. */}

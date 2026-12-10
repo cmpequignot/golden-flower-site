@@ -49,11 +49,13 @@ function IconAppleMusic() {
 
 export default function Header() {
   return (
-    <header className="sticky top-0 z-50 border-b border-line/70 bg-paper/85 backdrop-blur">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+    <header className="sticky top-0 z-50 h-[var(--header-h)] border-b border-line/70 bg-paper/85 backdrop-blur">
+      {/* Three columns, the outer two equal: the logo sits at the page's
+          centre whatever the widths of the links either side. */}
+      <nav className="mx-auto grid h-full max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-5 sm:px-8">
         <Link
           href="/shows"
-          className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-soft transition-colors hover:text-blue"
+          className="justify-self-start text-xs font-semibold uppercase tracking-[0.2em] text-ink-soft transition-colors hover:text-blue"
         >
           Shows
         </Link>
@@ -69,7 +71,7 @@ export default function Header() {
           />
         </Link>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 justify-self-end">
           <div className="hidden items-center gap-3 text-ink-soft sm:flex">
             <a
               href={site.socials.instagram}
