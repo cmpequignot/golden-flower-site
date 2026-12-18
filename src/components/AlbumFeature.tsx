@@ -18,8 +18,33 @@ import { playClick, unlockClicks } from "@/lib/disc-click";
 
   Browsers only let audio start from a click, and the music starts a couple
   of seconds after it, so the click starts it muted and the spun-up disc
-  rewinds and unmutes it.
+  rewinds and unmutes it. If the disc never gets there (no WebGL, a stalled
+  animation), a timer unmutes it anyway, so the song always plays.
+
+  On iPhones the page also uses Web Audio (the disc clicks), which puts it in
+  the "ambient" audio session: the ring/silent switch then silences the song
+  too. Pressing play claims the "playback" session, like a music app.
 */
+
+/** Longest the music waits for the disc before it plays regardless. */
+const SPIN_UP_TIMEOUT_MS = 7000;
+
+/**
+  Tell the OS this is music: the audio session (iOS 16.4+, Safari's Audio
+  Session API, not in TypeScript's DOM types yet) and the lock-screen info.
+*/
+const announcePlayback = () => {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = "playback";
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: album.featuredTrack.title,
+      artist: "Golden Flower",
+      album: album.title,
+      artwork: [{ src: "/album-cover.png", sizes: "1400x1400", type: "image/png" }],
+    });
+  }
+};
 
 const images = {
   front: "/album/front.webp",
@@ -40,6 +65,7 @@ export default function AlbumFeature() {
   const [duration, setDuration] = useState(NaN);
   // Muted head start while the disc comes out: where to resume from.
   const priming = useRef<number | null>(null);
+  const spinUpTimer = useRef<number | undefined>(undefined);
   const track = album.featuredTrack;
 
   // The <audio> element is the source of truth once it is audible, so the
@@ -56,6 +82,7 @@ export default function AlbumFeature() {
       setOpen(true);
     };
     const onStop = () => {
+      window.clearTimeout(spinUpTimer.current);
       if (priming.current !== null) {
         audio.currentTime = priming.current;
         audio.muted = false;
@@ -79,6 +106,7 @@ export default function AlbumFeature() {
     for (const [type, fn] of events) audio.addEventListener(type, fn);
     if (audio.readyState >= 1) onMeta();
     return () => {
+      window.clearTimeout(spinUpTimer.current);
       for (const [type, fn] of events) audio.removeEventListener(type, fn);
     };
   }, []);
@@ -86,19 +114,12 @@ export default function AlbumFeature() {
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
+    if (!playing) announcePlayback();
     unlockClicks();
     if (playing) {
       audio.pause();
       setPlaying(false);
       return;
-    }
-    if ("mediaSession" in navigator) {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
-        artist: "Golden Flower",
-        album: album.title,
-        artwork: [{ src: "/album-cover.png", sizes: "1400x1400", type: "image/png" }],
-      });
     }
     setPlaying(true);
     artRef.current?.faceUp();
@@ -111,12 +132,21 @@ export default function AlbumFeature() {
       audio.muted = false;
       setPlaying(false);
     });
+    window.clearTimeout(spinUpTimer.current);
+    spinUpTimer.current = window.setTimeout(() => {
+      if (priming.current !== null) startMusic();
+    }, SPIN_UP_TIMEOUT_MS);
   };
 
   // The disc is out and up to speed: now the music.
   const onSpunUp = () => {
+    if (playing) startMusic();
+  };
+
+  const startMusic = () => {
+    window.clearTimeout(spinUpTimer.current);
     const audio = audioRef.current;
-    if (!audio || !playing) return;
+    if (!audio) return;
     if (priming.current !== null) {
       audio.currentTime = priming.current;
       priming.current = null;
