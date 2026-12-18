@@ -69,21 +69,6 @@ export default function AlbumFeature() {
   const spinUpTimer = useRef<number | undefined>(undefined);
   const track = album.featuredTrack;
 
-  // Temporary: with ?debug in the URL, a log of what the audio did shows on
-  // screen, to diagnose playback on phones.
-  const [debugLog, setDebugLog] = useState<string[] | null>(null);
-  const debug = useRef<(line: string) => void>(() => {});
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("debug")) return;
-    const t0 = performance.now();
-    debug.current = (line) =>
-      setDebugLog((log) => [
-        ...(log ?? []).slice(-24),
-        `${((performance.now() - t0) / 1000).toFixed(2)}s ${line}`,
-      ]);
-    debug.current(navigator.userAgent);
-  }, []);
-
   // The <audio> element is the source of truth once the music has started,
   // so the disc and the player also follow the end of the song and the
   // phone's/OS media controls.
@@ -114,17 +99,10 @@ export default function AlbumFeature() {
       ["durationchange", onMeta],
     ];
     for (const [type, fn] of events) audio.addEventListener(type, fn);
-    const logged = ["play", "playing", "pause", "ended", "waiting", "stalled", "error", "loadedmetadata", "canplay"];
-    const log = (e: Event) =>
-      debug.current(
-        `<audio> ${e.type}${e.type === "error" ? ` code ${audio.error?.code} ${audio.error?.message ?? ""}` : ""} (muted ${audio.muted}, t ${audio.currentTime.toFixed(1)})`,
-      );
-    for (const type of logged) audio.addEventListener(type, log);
     if (audio.readyState >= 1) onMeta();
     return () => {
       window.clearTimeout(spinUpTimer.current);
       for (const [type, fn] of events) audio.removeEventListener(type, fn);
-      for (const type of logged) audio.removeEventListener(type, log);
     };
   }, []);
 
@@ -139,11 +117,9 @@ export default function AlbumFeature() {
     const audio = audioRef.current;
     if (!audio) return;
     if (playing) {
-      debug.current("tap: pause");
       stop();
       return;
     }
-    debug.current("tap: play");
     announcePlayback();
     unlockClicks();
     setPlaying(true);
@@ -156,22 +132,16 @@ export default function AlbumFeature() {
     waiting.current = true;
     audio.preload = "auto";
     audio.muted = true;
-    audio.play().catch((e: Error) => debug.current(`unlock play(): ${e.name}`));
+    audio.play().catch(() => {});
     audio.pause();
     audio.muted = false;
 
     window.clearTimeout(spinUpTimer.current);
-    spinUpTimer.current = window.setTimeout(() => {
-      debug.current("spin-up timed out");
-      startMusic();
-    }, SPIN_UP_TIMEOUT_MS);
+    spinUpTimer.current = window.setTimeout(startMusic, SPIN_UP_TIMEOUT_MS);
   };
 
   // The disc is out and up to speed: now the music.
-  const onSpunUp = () => {
-    debug.current("disc spun up");
-    startMusic();
-  };
+  const onSpunUp = () => startMusic();
 
   const startMusic = () => {
     window.clearTimeout(spinUpTimer.current);
@@ -179,10 +149,7 @@ export default function AlbumFeature() {
     if (!audio || !waiting.current) return;
     waiting.current = false;
     audio.muted = false;
-    audio.play().catch((e: Error) => {
-      debug.current(`play(): ${e.name} ${e.message}`);
-      setPlaying(false);
-    });
+    audio.play().catch(() => setPlaying(false));
   };
 
   const seek = (seconds: number) => {
@@ -244,12 +211,6 @@ export default function AlbumFeature() {
         </div>
 
         {track.src && <audio ref={audioRef} src={track.src} preload="metadata" />}
-
-        {debugLog && (
-          <pre className="fixed inset-x-2 bottom-2 z-50 max-h-[45vh] overflow-auto whitespace-pre-wrap rounded-lg bg-black/85 p-3 text-left text-[11px] leading-snug text-green-300">
-            {debugLog.join("\n")}
-          </pre>
-        )}
       </div>
     </section>
   );
