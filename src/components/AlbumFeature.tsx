@@ -16,10 +16,36 @@ import { playClick, unlockClicks } from "@/lib/disc-click";
   then does the music start. Pausing stops the music at once; the disc spins
   down, slides back and clicks in. Closing the album stops the music.
 
-  Browsers only let audio start from a click, and the music starts a couple
-  of seconds after it, so the click starts it muted and the spun-up disc
-  rewinds and unmutes it.
+  Browsers only let audio start from a tap, and the music starts a few
+  seconds after it, so the tap starts and stops the <audio> silently (which
+  allows it to play later) and the spun-up disc starts it for real. If the
+  disc never gets there (no WebGL, a stalled animation), a timer starts it
+  anyway, so the song always plays.
+
+  On iPhones the page also uses Web Audio (the disc clicks), which puts it in
+  the "ambient" audio session: the ring/silent switch then silences the song
+  too. Pressing play claims the "playback" session, like a music app.
 */
+
+/** Longest the music waits for the disc before it plays regardless. */
+const SPIN_UP_TIMEOUT_MS = 7000;
+
+/**
+  Tell the OS this is music: the audio session (iOS 16.4+, Safari's Audio
+  Session API, not in TypeScript's DOM types yet) and the lock-screen info.
+*/
+const announcePlayback = () => {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = "playback";
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: album.featuredTrack.title,
+      artist: "Golden Flower",
+      album: album.title,
+      artwork: [{ src: "/album-cover.png", sizes: "1400x1400", type: "image/png" }],
+    });
+  }
+};
 
 const images = {
   front: "/album/front.webp",
@@ -38,34 +64,30 @@ export default function AlbumFeature() {
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(NaN);
-  // Muted head start while the disc comes out: where to resume from.
-  const priming = useRef<number | null>(null);
+  // Play was pressed and the disc is still coming out: no music yet.
+  const waiting = useRef(false);
+  const spinUpTimer = useRef<number | undefined>(undefined);
   const track = album.featuredTrack;
 
-  // The <audio> element is the source of truth once it is audible, so the
-  // disc and the player also follow the end of the song and the phone's/OS
-  // media controls.
+  // The <audio> element is the source of truth once the music has started,
+  // so the disc and the player also follow the end of the song and the
+  // phone's/OS media controls.
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
     const onPlay = () => {
-      if (priming.current !== null) return;
+      // The silent start inside the tap (see togglePlay): not the music yet.
+      if (waiting.current) return;
       // Started from outside the page (media keys): show the disc.
       setPlaying(true);
       artRef.current?.faceUp();
       setOpen(true);
     };
     const onStop = () => {
-      if (priming.current !== null) {
-        audio.currentTime = priming.current;
-        audio.muted = false;
-        priming.current = null;
-      }
+      if (waiting.current) return;
       setPlaying(false);
     };
-    const onTime = () => {
-      if (priming.current === null) setCurrent(audio.currentTime);
-    };
+    const onTime = () => setCurrent(audio.currentTime);
     const onMeta = () => setDuration(audio.duration);
     const events: [string, () => void][] = [
       ["play", onPlay],
@@ -79,68 +101,69 @@ export default function AlbumFeature() {
     for (const [type, fn] of events) audio.addEventListener(type, fn);
     if (audio.readyState >= 1) onMeta();
     return () => {
+      window.clearTimeout(spinUpTimer.current);
       for (const [type, fn] of events) audio.removeEventListener(type, fn);
     };
   }, []);
 
+  const stop = () => {
+    window.clearTimeout(spinUpTimer.current);
+    waiting.current = false;
+    audioRef.current?.pause();
+    setPlaying(false);
+  };
+
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    unlockClicks();
     if (playing) {
-      audio.pause();
-      setPlaying(false);
+      stop();
       return;
     }
-    if ("mediaSession" in navigator) {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
-        artist: "Golden Flower",
-        album: album.title,
-        artwork: [{ src: "/album-cover.png", sizes: "1400x1400", type: "image/png" }],
-      });
-    }
+    announcePlayback();
+    unlockClicks();
     setPlaying(true);
     artRef.current?.faceUp();
     setOpen(true);
-    // Start silently inside this click, so the browser allows it.
-    priming.current = audio.currentTime;
+
+    // Phones (iOS above all) let an <audio> start later only if it was
+    // started inside a tap: start it silently and stop it again at once.
+    // The music itself starts when the disc is up to speed.
+    waiting.current = true;
+    audio.preload = "auto";
     audio.muted = true;
-    audio.play().catch(() => {
-      priming.current = null;
-      audio.muted = false;
-      setPlaying(false);
-    });
+    audio.play().catch(() => {});
+    audio.pause();
+    audio.muted = false;
+
+    window.clearTimeout(spinUpTimer.current);
+    spinUpTimer.current = window.setTimeout(startMusic, SPIN_UP_TIMEOUT_MS);
   };
 
   // The disc is out and up to speed: now the music.
-  const onSpunUp = () => {
+  const onSpunUp = () => startMusic();
+
+  const startMusic = () => {
+    window.clearTimeout(spinUpTimer.current);
     const audio = audioRef.current;
-    if (!audio || !playing) return;
-    if (priming.current !== null) {
-      audio.currentTime = priming.current;
-      priming.current = null;
-    }
+    if (!audio || !waiting.current) return;
+    waiting.current = false;
     audio.muted = false;
-    if (audio.paused) audio.play().catch(() => setPlaying(false));
+    audio.play().catch(() => setPlaying(false));
   };
 
   const seek = (seconds: number) => {
     const audio = audioRef.current;
     if (!audio) return;
     // The disc turns with the playhead, like a record under a finger.
-    artRef.current?.scrub(seconds - (priming.current ?? audio.currentTime));
-    if (priming.current !== null) priming.current = seconds;
-    else audio.currentTime = seconds;
+    artRef.current?.scrub(seconds - audio.currentTime);
+    audio.currentTime = seconds;
     setCurrent(seconds);
   };
 
   const toggleOpen = () => {
     // The disc goes back in the case: the music stops with it.
-    if (open) {
-      audioRef.current?.pause();
-      setPlaying(false);
-    }
+    if (open) stop();
     unlockClicks();
     setOpen(!open);
   };

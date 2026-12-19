@@ -105,6 +105,8 @@ export default function AlbumArt3D({
   const [ready, setReady] = useState(false);
   // The flat cover shows until the 3D scene exists (and stays without WebGL).
   const [flat, setFlat] = useState(true);
+  // The 3D scene could not be built: nothing will spin, so don't wait for it.
+  const [noScene, setNoScene] = useState(false);
   const [flipped, setFlipped] = useState(false);
   // Closed for the length of a flip, so the album turns over shut.
   const [shutForFlip, setShutForFlip] = useState(false);
@@ -193,7 +195,8 @@ export default function AlbumArt3D({
 
     // Build the scene (three.js loads on demand, off the main bundle).
     let disposed = false;
-    import("@/components/digipak-scene").then(({ createDigipak }) => {
+    import("@/components/digipak-scene")
+      .then(({ createDigipak }) => {
       if (disposed) return;
       try {
         sceneRef.current = createDigipak(canvas, images, {
@@ -217,8 +220,15 @@ export default function AlbumArt3D({
       } catch {
         // No WebGL: the flat cover stays, with its shadow.
         root.style.setProperty("--intro", "1");
+        setNoScene(true);
       }
-    });
+      })
+      .catch(() => {
+        // three.js failed to load (a dropped connection): same as no WebGL.
+        if (disposed) return;
+        root.style.setProperty("--intro", "1");
+        setNoScene(true);
+      });
     return () => {
       disposed = true;
       observer.disconnect();
@@ -249,6 +259,11 @@ export default function AlbumArt3D({
     observer.observe(section);
     return () => observer.disconnect();
   }, []);
+
+  // Without a scene there is no spin-up to wait for: the music starts now.
+  useEffect(() => {
+    if (noScene && playing) handlers.current.onSpunUp?.();
+  }, [noScene, playing]);
 
   // State the scene follows directly.
   useEffect(() => {
