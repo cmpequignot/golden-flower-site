@@ -194,7 +194,7 @@ export default async function Home() {
       {/* Band photo */}
       <div className="relative aspect-[3/2] w-full sm:aspect-[16/9] lg:aspect-[21/9]">
         <Image
-          src="/band-photo.jpg"
+          src="/band-sculpture.jpg"
           alt="The five members of Golden Flower, an Orlando progressive jazz band"
           fill
           sizes="100vw"

@@ -2,7 +2,7 @@
  * Build the 1200x630 social share card at public/og-band.jpg.
  *
  * Usage: node scripts/make-og.mjs [source-image] [focus]
- *   source-image  defaults to public/band-photo.jpg
+ *   source-image  defaults to public/band-sculpture.jpg
  *   focus         0 = crop from the top, 1 = from the bottom, 0.5 = centered.
  *                 Default 0.15 — most band photos put faces above center, and
  *                 a straight center crop cuts heads off.
@@ -23,7 +23,7 @@ try {
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 
-const source = process.argv[2] ?? "public/band-photo.jpg";
+const source = process.argv[2] ?? "public/band-sculpture.jpg";
 const focus = Number(process.argv[3] ?? 0.15);
 const out = "public/og-band.jpg";
 
