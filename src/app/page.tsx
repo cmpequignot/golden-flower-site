@@ -28,7 +28,7 @@ export default async function Home() {
         className="relative h-[calc(100dvh-var(--header-h))] min-h-[22rem] w-full overflow-hidden bg-[#c9b25a] [container-type:size]"
         style={
           {
-            // Rendered photo size under object-cover (1910 × 1234 source).
+            // Rendered photo size under object-cover (1910 × 1234 aspect ratio).
             "--iw": "max(100cqw, 100cqh * 1910 / 1234)",
             "--ih": "max(100cqh, 100cqw * 1234 / 1910)",
             // How much of the photo hangs below the section (cropped away).
@@ -41,7 +41,7 @@ export default async function Home() {
         }
       >
         <Image
-          src="/hero-band.jpg"
+          src="/hero-yellow-wall.jpg"
           alt="The five members of Golden Flower standing against a yellow wall"
           fill
           sizes="(max-aspect-ratio: 1910/1234) 155vh, 100vw"
